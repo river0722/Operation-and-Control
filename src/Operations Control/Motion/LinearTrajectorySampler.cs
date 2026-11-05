@@ -3,10 +3,19 @@ using Operations_Control.Models;
 
 namespace Operations_Control.Motion
 {
-    // PVT/Hermite and cubic B-splines are evaluated on the host. PMAC receives LINEAR moves.
+    // Flatten host-planned PVT/Hermite and B-spline curves into timed LINEAR chords.
     public static class LinearTrajectorySampler
     {
         public const int MaximumSegments = 200000;
+        private const double MaximumLinearTimeMs = 4000;
+        private const double MinimumLinearTimeMs = 10;
+        private const int MaximumDepth = 24;
+
+        private sealed class Bezier
+        {
+            public MotionPoint A, B, C, D;
+            public Bezier(MotionPoint a, MotionPoint b, MotionPoint c, MotionPoint d) { A = a; B = b; C = c; D = d; }
+        }
 
         public static MotionPlan Build(MotionPlan curves)
         {
@@ -14,53 +23,70 @@ namespace Operations_Control.Motion
             options.Validate();
             if (options.Mode != InterpolationMode.PVT && options.Mode != InterpolationMode.Spline) return curves;
             MotionPlan result = new MotionPlan { Drawing = curves.Drawing, Options = options, InitialPosition = curves.InitialPosition };
-            double period = options.LinearizationPeriodMs, seconds = period / 1000;
-            double peakAcceleration = 0;
-            foreach (MotionSegment s in curves.Segments)
-            {
-                double time = s.DurationMs / 1000;
-                double ax = TrajectoryMath.PeakAcceleration(s.Start.X, s.End.X, s.StartVelocity.X, s.EndVelocity.X, time);
-                double ay = TrajectoryMath.PeakAcceleration(s.Start.Y, s.End.Y, s.StartVelocity.Y, s.EndVelocity.Y, time);
-                peakAcceleration = Math.Max(peakAcceleration, Math.Sqrt(ax * ax + ay * ay));
-            }
-            // For a C1 path with bounded acceleration, time-linear chord error <= A * dt^2 / 8.
-            // Stretch the time law when the selected sampling period needs more spatial accuracy.
-            double factor = Math.Max(1, seconds * Math.Sqrt(peakAcceleration / (8 * options.LinearizationTolerance * 0.999)));
-            double speedLimit = Math.Min(options.Speed, Math.Min(options.MaximumXSpeed, options.MaximumYSpeed));
-            factor = Math.Max(factor, 1 + 0.00000002 / (seconds * speedLimit));
             foreach (PlannedStroke source in curves.Blocks)
             {
-                double sourceDuration = 0;
-                foreach (MotionSegment s in source.Segments) sourceDuration += s.DurationMs;
-                double countValue = Math.Ceiling(sourceDuration * factor / period);
-                if (!PlanningOptions.Finite(countValue) || countValue > MaximumSegments - result.Segments.Count)
-                    throw new ArgumentException("直线离散段数超过 200000，请调整速度、采样周期或误差要求。");
-                int count = Math.Max(1, (int)countValue);
-                if (result.DurationMs + count * period > 3600000) throw new ArgumentException("直线离散后的运行时间超过一小时，请拆分任务。");
-                PlannedStroke block = new PlannedStroke { Transfer = source.Transfer, StopAfter = source.StopAfter, SplineTimeMs = source.SplineTimeMs };
-                block.Points.AddRange(source.Points); block.CurveSegments.AddRange(source.Segments);
-                MotionPoint previous = Coordinate(source.Segments[0].Start);
-                int index = 0; double offset = 0;
-                for (int i = 1; i <= count; i++)
+                PlannedStroke block = new PlannedStroke { Transfer = source.Transfer, StopAfter = source.StopAfter };
+                block.Points.AddRange(source.Points);
+                block.CurveSegments.AddRange(source.Segments);
+                foreach (MotionSegment curve in source.Segments)
                 {
-                    double sourceTime = sourceDuration * ((double)i / count);
-                    while (index < source.Segments.Count - 1 && offset + source.Segments[index].DurationMs < sourceTime)
-                    { offset += source.Segments[index].DurationMs; index++; }
-                    MotionSegment curve = source.Segments[index];
-                    MotionPoint next = Coordinate(i == count ? source.Segments[source.Segments.Count - 1].End : curve.At((sourceTime - offset) / curve.DurationMs));
-                    MotionPoint velocity = new MotionPoint((next.X - previous.X) / seconds, (next.Y - previous.Y) / seconds);
-                    MotionSegment linear = new MotionSegment { Mode = MotionSegmentMode.Linear, Start = previous, End = next,
-                        StartVelocity = velocity, EndVelocity = velocity, DurationMs = period, StartMs = result.DurationMs, Transfer = source.Transfer };
-                    TrajectoryPlanner.CheckExtrema(linear, options.Mapping);
-                    block.Segments.Add(linear); result.Segments.Add(linear); result.DurationMs += period;
-                    previous = next;
+                    double seconds = curve.DurationMs / 1000;
+                    Bezier cubic = new Bezier(curve.Start,
+                        new MotionPoint(curve.Start.X + curve.StartVelocity.X * seconds / 3, curve.Start.Y + curve.StartVelocity.Y * seconds / 3),
+                        new MotionPoint(curve.End.X - curve.EndVelocity.X * seconds / 3, curve.End.Y - curve.EndVelocity.Y * seconds / 3),
+                        curve.End);
+                    Flatten(cubic, curve.DurationMs, 0, options.LinearizationTolerance, block, result);
                 }
                 result.Blocks.Add(block);
             }
+            if (result.DurationMs > 3600000) throw new ArgumentException("离散后的运行时间超过一小时，请拆分任务。");
             return result;
         }
 
-        private static MotionPoint Coordinate(MotionPoint point)
-        { return new MotionPoint(Math.Round(point.X, 8), Math.Round(point.Y, 8)); }
+        private static void Flatten(Bezier curve, double duration, int depth, double tolerance, PlannedStroke block, MotionPlan plan)
+        {
+            double error = Math.Max(PathGeometry.SegmentDistance(curve.B, curve.A, curve.D),
+                PathGeometry.SegmentDistance(curve.C, curve.A, curve.D));
+            if (error <= tolerance && duration <= MaximumLinearTimeMs)
+            {
+                block.MaximumDeviation = Math.Max(block.MaximumDeviation, error);
+                AddLinear(curve.A, curve.D, duration, block, plan);
+                return;
+            }
+            if (depth >= MaximumDepth) throw new ArgumentException("曲线无法在设定误差内离散，请放宽曲线误差。");
+            MotionPoint ab = PathGeometry.Lerp(curve.A, curve.B, 0.5), bc = PathGeometry.Lerp(curve.B, curve.C, 0.5), cd = PathGeometry.Lerp(curve.C, curve.D, 0.5);
+            MotionPoint abc = PathGeometry.Lerp(ab, bc, 0.5), bcd = PathGeometry.Lerp(bc, cd, 0.5);
+            MotionPoint middle = PathGeometry.Lerp(abc, bcd, 0.5);
+            Flatten(new Bezier(curve.A, ab, abc, middle), duration * 0.5, depth + 1, tolerance, block, plan);
+            Flatten(new Bezier(middle, bcd, cd, curve.D), duration * 0.5, depth + 1, tolerance, block, plan);
+        }
+
+        private static void AddLinear(MotionPoint start, MotionPoint end, double duration, PlannedStroke block, MotionPlan plan)
+        {
+            if (duration > MaximumLinearTimeMs) throw new ArgumentException("直线插补时间超过控制器上限。");
+            duration = Math.Max(MinimumLinearTimeMs, duration);
+            MotionPoint velocity = new MotionPoint((end.X - start.X) * 1000 / duration, (end.Y - start.Y) * 1000 / duration);
+            if (PathGeometry.Distance(start, end) < 1e-9) return;
+            if (!PlanningOptions.Finite(velocity.X) || !PlanningOptions.Finite(velocity.Y)) throw new ArgumentException("离散轨迹速度超出数值范围。");
+            if (block.Segments.Count > 0 && CanJoin(block.Segments[block.Segments.Count - 1], start, velocity, duration))
+            {
+                MotionSegment previous = block.Segments[block.Segments.Count - 1];
+                previous.End = end; previous.DurationMs += duration; previous.EndVelocity = velocity;
+                plan.DurationMs += duration;
+                return;
+            }
+            if (plan.Segments.Count >= MaximumSegments) throw new ArgumentException("离散直线段数超过 200000，请放宽曲线误差。");
+            MotionSegment segment = new MotionSegment { Mode = MotionSegmentMode.Linear, Start = start, End = end,
+                StartVelocity = velocity, EndVelocity = velocity, DurationMs = duration, StartMs = plan.DurationMs, Transfer = block.Transfer };
+            TrajectoryPlanner.CheckExtrema(segment, plan.Options.Mapping);
+            block.Segments.Add(segment); plan.Segments.Add(segment); plan.DurationMs += duration;
+        }
+
+        private static bool CanJoin(MotionSegment previous, MotionPoint start, MotionPoint velocity, double duration)
+        {
+            if (PathGeometry.Distance(previous.End, start) > 1e-8 || previous.DurationMs + duration > MaximumLinearTimeMs) return false;
+            if (PathGeometry.Distance(previous.EndVelocity, previous.StartVelocity) > 1e-7 || PathGeometry.Distance(velocity, previous.EndVelocity) > 1e-7) return false;
+            return true;
+        }
     }
 }

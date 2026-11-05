@@ -70,6 +70,26 @@ namespace Operations_Control.Motion
             if (result.Count < 2) throw new ArgumentException("路径没有有效长度。");
             return result;
         }
+        public static List<MotionPoint> SimplifyCollinear(List<MotionPoint> input)
+        {
+            if (input == null || input.Count < 2) throw new ArgumentException("路径至少需要两个点。");
+            List<MotionPoint> result = new List<MotionPoint>(); result.Add(input[0]);
+            for (int i = 1; i < input.Count; i++)
+            {
+                MotionPoint next = input[i];
+                while (result.Count >= 2)
+                {
+                    MotionPoint a = result[result.Count - 2], b = result[result.Count - 1];
+                    double ux = b.X - a.X, uy = b.Y - a.Y, vx = next.X - b.X, vy = next.Y - b.Y;
+                    double first = Math.Sqrt(ux * ux + uy * uy), second = Math.Sqrt(vx * vx + vy * vy);
+                    if (first < 1e-9 || second < 1e-9 || ux * vx + uy * vy <= 0 || Math.Abs(ux * vy - uy * vx) > 1e-10 * first * second) break;
+                    result.RemoveAt(result.Count - 1);
+                }
+                result.Add(next);
+            }
+            if (result.Count < 2) throw new ArgumentException("路径没有有效长度。");
+            return result;
+        }
         public static double SegmentDistance(MotionPoint p, MotionPoint a, MotionPoint b)
         {
             double dx = b.X - a.X, dy = b.Y - a.Y, length = dx * dx + dy * dy;

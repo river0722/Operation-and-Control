@@ -87,10 +87,10 @@ internal static class WorkflowTests
         corner.Strokes.Add(new List<MotionPoint> { new MotionPoint(0, 0), new MotionPoint(1, 0), new MotionPoint(1, 1) });
         MotionPlan gentleSetting = MotionPlanningService.Build(corner, new PlanningOptions { Speed = 5, Acceleration = 0.001, Spacing = 0.25 }, new MotionPoint(0, 0));
         MotionPlan aggressiveSetting = MotionPlanningService.Build(corner, new PlanningOptions { Speed = 5, Acceleration = 99999, Spacing = 0.25 }, new MotionPoint(0, 0));
-        MotionSegment cornerBefore = gentleSetting.Blocks[0].Segments[3];
-        Check(PathGeometry.Distance(cornerBefore.EndVelocity, new MotionPoint(0, 0)) > 0, "PVT corner keeps a nonzero blended speed");
-        Check(gentleSetting.DurationMs > aggressiveSetting.DurationMs && gentleSetting.Options.Acceleration == 0.001,
-            "Controller PVT preview honors the requested acceleration ceiling");
+        MotionSegment cornerBefore = gentleSetting.Blocks[0].CurveSegments[0];
+        Check(PathGeometry.Distance(cornerBefore.EndVelocity, new MotionPoint(0, 0)) > 1, "PVT corner keeps a nonzero blended speed");
+        Near(gentleSetting.Options.Acceleration, aggressiveSetting.Options.Acceleration, 1e-9,
+            "PVT trajectory uses the host-estimated path acceleration");
 
         DrawingPath joined = new DrawingPath();
         joined.Strokes.Add(PathGeometry.Line(0, 0, 1, 0).Strokes[0]);
@@ -98,7 +98,7 @@ internal static class WorkflowTests
         MotionPlan joinedPlan = MotionPlanningService.Build(joined, new PlanningOptions { Spacing = 0.25 }, new MotionPoint(0, 0));
         Check(joinedPlan.Options.ContinuousPvt && joinedPlan.Blocks.Count == 1, "Contiguous PVT strokes merge into one block");
         Check(Count(joinedPlan.Program, "DWELL 0") == 1, "Continuous PVT has only final dwell");
-        MotionSegment beforeJoin = joinedPlan.Blocks[0].Segments[3], afterJoin = joinedPlan.Blocks[0].Segments[4];
+        MotionSegment beforeJoin = joinedPlan.Blocks[0].CurveSegments[0], afterJoin = joinedPlan.Blocks[0].CurveSegments[1];
         Check(PathGeometry.Distance(beforeJoin.EndVelocity, new MotionPoint(0, 0)) > 1, "Merged stroke keeps nonzero shared velocity");
         Near(PathGeometry.Distance(beforeJoin.EndVelocity, afterJoin.StartVelocity), 0, 1e-7, "Merged stroke preserves shared velocity");
 
@@ -120,15 +120,18 @@ internal static class WorkflowTests
             Near(PathGeometry.Distance(plan.At(plan.DurationMs), new MotionPoint(2, 2)), 0, 1e-8, "Endpoint preserved");
             Check(plan.Program.Contains("I5190=1000") && plan.Program.Contains("#1->100X"), "Program declares units and mapping");
             Check(!plan.Program.Contains("UNDEFINE ALL") && !plan.Program.Contains("ENABLE PLC"), "Program does not rewrite unrelated axes or PLCs");
-            Check(plan.Program.Contains(mode == InterpolationMode.PVT ? "PVT " : "SPLINE1"), "Requested interpolation emitted");
-            if (mode == InterpolationMode.PVT) Check(plan.Program.Contains("DWELL 0"), "PVT program uses PMAC command separators");
-            else Check(plan.Program.Contains("SPLINE1 TM "), "Spline program separates TM from its time value");
+            Check(plan.Program.Contains("Host planning mode: " + mode), "Requested host interpolation is declared");
+            Check(plan.Program.Contains("Host curve planning; LINEAR chord geometric error <= 0.01 mm"), "Controller program records the host curve tolerance");
+            Check(plan.Program.Contains("LINEAR") && !plan.Program.Contains("PVT ") && !plan.Program.Contains("SPLINE1"),
+                "PVT and Spline plans are executed as controller LINEAR chords");
+            Check(Count(plan.Program, "DWELL 0") == plan.Blocks.Count, "LINEAR chord program only stops at transfer/stroke boundaries");
             double maxSpeed = 0, boundary = 0;
             for (int i = 0; i < plan.Segments.Count; i++)
             {
                 MotionSegment s = plan.Segments[i];
                 Check(s.DurationMs > 0 && s.DurationMs <= 4000, "Turbo PMAC segment time range");
-                if (i > 0) { Near(PathGeometry.Distance(plan.Segments[i - 1].End, s.Start), 0, 1e-7, "Position continuity"); Near(PathGeometry.Distance(plan.Segments[i - 1].EndVelocity, s.StartVelocity), 0, 1e-7, "Velocity continuity"); }
+                Check(s.Mode == MotionSegmentMode.Linear, "Lower program reference contains only straight-line moves");
+                if (i > 0) Near(PathGeometry.Distance(plan.Segments[i - 1].End, s.Start), 0, 1e-7, "LINEAR chord position continuity");
                 for (int j = 0; j <= 20; j++)
                 {
                     double u = j / 20.0; MotionPoint p = s.At(u), v = s.VelocityAt(u); maxSpeed = Math.Max(maxSpeed, PathGeometry.Distance(v, new MotionPoint(0, 0)));
@@ -136,7 +139,7 @@ internal static class WorkflowTests
                 }
                 boundary += s.DurationMs;
             }
-            Check(maxSpeed <= plan.Options.Speed + 1e-6, "Requested velocity bound");
+            Check(maxSpeed <= plan.Options.Speed + 1e-6, "Requested host-curve speed bound");
             Near(boundary, plan.DurationMs, 1e-6, "Durations total");
         }
         Reject(delegate { MotionPlanningService.Build(PathGeometry.Line(0, 0, 11, 0), new PlanningOptions(), new MotionPoint(0, 0)); }, "Out-of-travel path rejected");
@@ -213,6 +216,55 @@ internal static class WorkflowTests
             Check(MotionPlanningService.Build(PathGeometry.Line(0, 0, 1, 1), new PlanningOptions { Mode = InterpolationMode.Linear,
                 CoordinateSystem = systems[i] }, new MotionPoint()).Program.Contains("I" + variables[i] + "=5"), "Native segmentation parameter bank " + systems[i]);
         Reject(delegate { new PlanningOptions { Mode = (InterpolationMode)99 }.Validate(); }, "Invalid interpolation is rejected");
+    }
+    private static void LinearTrajectorySampling()
+    {
+        List<MotionPoint> straight = new List<MotionPoint>();
+        for (int i = 0; i <= 100; i++) straight.Add(new MotionPoint(i * 0.1, 0));
+        straight.Add(new MotionPoint(10, 1));
+        List<MotionPoint> simplified = PathGeometry.SimplifyCollinear(straight);
+        Check(simplified.Count == 3 && simplified[0].X == 0 && simplified[1].X == 10 && simplified[1].Y == 0,
+            "One hundred sampled points on a horizontal line reduce to its two ends without dropping the corner");
+        List<MotionPoint> reversal = PathGeometry.SimplifyCollinear(new List<MotionPoint> {
+            new MotionPoint(0, 0), new MotionPoint(1, 0), new MotionPoint(0, 0) });
+        Check(reversal.Count == 3 && reversal[1].X == 1, "Collinear simplification retains a true reversal");
+
+        DrawingPath path = PathGeometry.Line(0, 0, 10, 0);
+        MotionPlan hostPlan = MotionPlanningService.Build(path, new PlanningOptions { Spacing = 0.1 }, new MotionPoint(0, 0));
+        Check(hostPlan.Segments.Count == 1 && hostPlan.Segments[0].Start.X == 0 && hostPlan.Segments[0].End.X == 10,
+            "A straight PVT path becomes a single LINEAR move using just its endpoints");
+        Check(hostPlan.Program.Contains("LINEAR") && !hostPlan.Program.Contains("PVT ") && !hostPlan.Program.Contains("SPLINE1"),
+            "Host-computed PVT program only contains lower-level LINEAR interpolation");
+
+        MotionSegment curve = new MotionSegment { Mode = MotionSegmentMode.Cubic, Start = new MotionPoint(0, 0), End = new MotionPoint(10, 0),
+            StartVelocity = new MotionPoint(0, 30), EndVelocity = new MotionPoint(0, -30), DurationMs = 1000 };
+        MotionPlan curves = new MotionPlan { Drawing = PathGeometry.Line(0, 0, 10, 0), Options = new PlanningOptions(), InitialPosition = new MotionPoint(0, 0) };
+        PlannedStroke source = new PlannedStroke { StopAfter = true }; source.Points.Add(curve.Start); source.Points.Add(curve.End); source.Segments.Add(curve);
+        curves.Blocks.Add(source); curves.Segments.Add(curve);
+        MotionPlan fine = LinearTrajectorySampler.Build(curves);
+        Check(fine.Segments.Count > 2 && fine.Blocks[0].MaximumDeviation <= fine.Options.LinearizationTolerance,
+            "Curved PVT geometry receives enough adaptive points to satisfy its error bound");
+        double elapsed = 0;
+        foreach (MotionSegment line in fine.Blocks[0].Segments)
+        {
+            Check(line.Mode == MotionSegmentMode.Linear, "Adaptive curve output uses straight-line segments");
+            for (int sample = 0; sample <= 12; sample++)
+            {
+                double u = sample / 12.0;
+                MotionPoint exact = curve.At((elapsed + line.DurationMs * u) / curve.DurationMs);
+                Near(PathGeometry.SegmentDistance(exact, line.Start, line.End), 0, fine.Options.LinearizationTolerance + 1e-7,
+                    "Each adaptive chord stays within the cubic geometry error");
+            }
+            elapsed += line.DurationMs;
+        }
+        PlanningOptions tighter = new PlanningOptions { LinearizationTolerance = 0.001 };
+        MotionPlan strict = new MotionPlan { Drawing = curves.Drawing, Options = tighter, InitialPosition = curves.InitialPosition };
+        PlannedStroke strictSource = new PlannedStroke { StopAfter = true }; strictSource.Points.Add(curve.Start); strictSource.Points.Add(curve.End); strictSource.Segments.Add(curve);
+        strict.Blocks.Add(strictSource); strict.Segments.Add(curve);
+        Check(LinearTrajectorySampler.Build(strict).Segments.Count > fine.Segments.Count,
+            "Tighter tolerance adds samples only where the curve needs them");
+        Reject(delegate { MotionPlanningService.Build(path, new PlanningOptions { LinearizationTolerance = 0 }, new MotionPoint()); },
+            "Invalid curve error bound is rejected");
     }
     private static void Analysis(string output)
     {
@@ -346,14 +398,13 @@ internal static class WorkflowTests
             DeviceConfiguration originalPlanning = new DeviceConfiguration(); form.SavePlanningSettings(originalPlanning);
             ComboBox interpolation = Field<ComboBox>(form, "interpolation");
             Check(interpolation.Items.Count == 4 && interpolation.Items[2].ToString() == "直线插补" && interpolation.Items[3].ToString() == "圆弧插补", "Interpolation dropdown includes both native choices");
-            Check(Field<NumericUpDown>(form, "acceleration").Visible && !Field<Label>(form, "autoAcceleration").Visible,
-                "PVT exposes its runtime acceleration parameter");
+            Check(Field<Label>(form, "curveTolerance").Visible && Field<Label>(form, "curveTolerance").Text == "0.01",
+                "PVT/Spline curve tolerance is shown as a geometric error");
             foreach (InterpolationMode mode in new InterpolationMode[] { InterpolationMode.Linear, InterpolationMode.Circular })
             {
                 interpolation.SelectedIndex = (int)mode;
                 Check(form.CurrentPlan == null && !Field<CheckBox>(form, "continuousPvt").Enabled, "Changing native mode invalidates plan and disables continuous PVT");
-                Check(!Field<NumericUpDown>(form, "acceleration").Visible && Field<Label>(form, "autoAcceleration").Visible,
-                    "Native modes retain their unrestricted acceleration label");
+                Check(Field<Label>(form, "curveTolerance").Visible, "Curve tolerance remains visible for native modes");
                 DeviceConfiguration saved = new DeviceConfiguration(); form.SavePlanningSettings(saved);
                 string settingsFile = Path.Combine(output, "native-settings.xml"); DeviceConfigurationStore.Save(settingsFile, saved);
                 form.ApplySavedPlanningSettings(DeviceConfigurationStore.Load(settingsFile));
@@ -409,7 +460,9 @@ internal static class WorkflowTests
                 form.GeneratePlan(); Until(delegate { return form.CurrentPlan != null; }, 5000, "Imported DXF spline plans");
                 form.StartExecution(); Until(delegate { return form.CurrentRun != null && form.CurrentRun.Completed; }, 20000, "Imported DXF spline completes through GUI");
                 string demo = RunDataExporter.Export(form.CurrentRun, output);
-                Check(File.ReadAllText(Path.Combine(demo, "program.pmc")).Contains("SPLINE1"), "GUI export retains executed spline program");
+                string splineProgram = File.ReadAllText(Path.Combine(demo, "program.pmc"));
+                Check(splineProgram.Contains("Host planning mode: Spline") && splineProgram.Contains("LINEAR") && !splineProgram.Contains("SPLINE1"),
+                    "GUI exports host-planned Spline geometry as downstream LINEAR moves");
                 Field<TabControl>(form, "tabs").SelectedIndex = 0; SaveImage(main, output, "workflow-dxf-spline.png");
                 form.StartHoming(); Until(delegate { return !form.IsExecuting && Field<Label>(form, "feedbackLabel").Text.Contains("机械回零完成"); }, 5000, "Repeated home requires new transition");
                 form.LoadDrawing(PathGeometry.Arc(0, 0, 4, 0, 360, 0.01)); form.GeneratePlan();
@@ -455,7 +508,7 @@ internal static class WorkflowTests
         {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string output = args.Length > 0 ? args[0] : Path.GetTempPath(); Directory.CreateDirectory(output);
-            Geometry(); Planning(); NativeInterpolation(); Analysis(output); HardwareHoming(); Simulator(); Interface(output);
+            Geometry(); Planning(); LinearTrajectorySampling(); NativeInterpolation(); Analysis(output); HardwareHoming(); Simulator(); Interface(output);
             Console.WriteLine("PASS: " + checks + " workflow assertions; simulation only, no hardware accessed."); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }

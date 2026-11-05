@@ -151,12 +151,13 @@ internal static class ModuleTests
             }
             for (int t = 8020; t <= 14000 && follower.PendingPointCount > 0; t += 20)
             { session.Time = t; follower.Pump(); session.Flush(); }
-            Check(follower.Active && follower.Error == null && follower.PendingPointCount == 0, mode + " sustained dense drawing drains without a backlog stop");
+            Check(follower.Active && follower.Error == null && follower.PendingPointCount == 0,
+                mode + " sustained dense drawing drains without a backlog stop: " + follower.Error + ", pending=" + follower.PendingPointCount);
             Check(session.Targets.Count < 700 && session.Targets.Count > 50, mode + " resamples dense input rather than transmitting every mouse event");
             Check(session.Aborts == 0 && session.Begins == 1 && session.MaxDepth <= 3,
                 mode + " never restarts or overfills the streaming consumer");
-            Check(PathGeometry.Distance(session.Targets[session.Targets.Count - 1], original[original.Count - 1]) < 1e-9,
-                mode + " retains the final endpoint while retrying");
+            Check(PathGeometry.Distance(session.Targets[session.Targets.Count - 1], original[original.Count - 1]) <
+                1e-9, mode + " retains the final endpoint while retrying");
             double maximumError = 0;
             foreach (MotionPoint point in original)
             {
@@ -170,7 +171,8 @@ internal static class ModuleTests
                 }
                 maximumError = Math.Max(maximumError, nearest);
             }
-            Check(maximumError <= 0.02001, mode + " simplification keeps the input polyline within the 0.02 mm contour budget");
+            Check(maximumError <= 0.02001,
+                mode + " simplification keeps the input polyline within its contour budget");
             if (mode == InterpolationMode.Spline)
                 Check(session.Durations.TrueForAll(delegate(double d) { return d == 20; }), "Spline1 keeps fixed TM20 while adding explicit vertex stopping controls");
             int delivered = session.Targets.Count;
@@ -261,12 +263,301 @@ internal static class ModuleTests
         }
     }
 
+    private static FollowSession RunTimedLine(InterpolationMode mode, double interval)
+    {
+        FollowSession session = new FollowSession();
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100, new MotionPoint(0, 0), mode);
+        for (int i = 1; i <= 40; i++)
+        {
+            session.Time = i * interval; follower.SubmitMm(new MotionPoint(i * 0.05, 0));
+            follower.Pump(); session.Flush();
+        }
+        Check(Math.Abs(follower.MouseSpeedMmPerSecond - 50 / interval) < 1e-8,
+            mode + " estimates mouse speed from actual elapsed sample time");
+        for (int i = 0; i < 600 && follower.PendingPointCount > 0; i++)
+        { session.Time += 20; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Targets.Count > 0,
+            mode + " timed input drains without losing its final sampled window: " + follower.Error + ", pending=" + follower.PendingPointCount +
+            ", targets=" + session.Targets.Count + ", time=" + session.Time + ", durations=" + String.Join(",", session.Durations.GetRange(0, Math.Min(8, session.Durations.Count)).ConvertAll(delegate(double d) { return d.ToString("R"); }).ToArray()) +
+            ", source duration=" + (double)follower.GetType().GetField("sourceDuration", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(follower));
+        Check(PathGeometry.Distance(session.Targets[session.Targets.Count - 1], new MotionPoint(2, 0)) < 0.020001,
+            mode + " timed following retains the endpoint within the weighted point tolerance");
+        double expectedEndpoint = mode == InterpolationMode.Spline ? 2 : 1.99;
+        Check(Math.Abs(session.Targets[session.Targets.Count - 1].X - expectedEndpoint) < 1e-8,
+            mode + " uses raw Hermite endpoints for Spline and the existing weighted endpoints for PVT");
+        follower.Cancel(); session.Flush();
+        return session;
+    }
+
+    private static void PvtJunctionContinuity()
+    {
+        FollowSession session = new FollowSession { Capacity = 20 };
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100, new MotionPoint(0, 0), InterpolationMode.PVT);
+        for (int i = 1; i <= 400; i++)
+        {
+            session.Time = i * 10;
+            double angle = i * Math.PI / 400;
+            follower.SubmitMm(new MotionPoint(2 * Math.Sin(angle), 2 * (1 - Math.Cos(angle))));
+            if (i % 2 == 0) { follower.Pump(); session.Flush(); }
+        }
+        for (int i = 0; i < 800 && follower.PendingPointCount > 0; i++)
+        { session.Time += 20; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Curves.Count > 10,
+            "100 ms sampled PVT curve drains as a sequence of coordinated segments");
+        int movingJunctions = 0;
+        MotionPoint[] path = new MotionPoint[400];
+        for (int i = 1; i <= 400; i++)
+        {
+            double angle = i * Math.PI / 400;
+            path[i - 1] = new MotionPoint(2 * Math.Sin(angle), 2 * (1 - Math.Cos(angle)));
+        }
+        for (int i = 0; i + 1 < session.Curves.Count; i++)
+        {
+            MotionSegment current = session.Curves[i], next = session.Curves[i + 1];
+            Check(PathGeometry.Distance(current.EndVelocity, next.StartVelocity) < 1e-9,
+                "PVT adjacent segments share the same junction velocity");
+            if (PathGeometry.Distance(current.EndVelocity, new MotionPoint(0, 0)) > 0.05) movingJunctions++;
+            double seconds = current.DurationMs / 1000;
+            Check(TrajectoryMath.PeakVelocity(current.Start.X, current.End.X, current.StartVelocity.X, current.EndVelocity.X, seconds) <= 150.0001 &&
+                TrajectoryMath.PeakVelocity(current.Start.Y, current.End.Y, current.StartVelocity.Y, current.EndVelocity.Y, seconds) <= 150.0001,
+                "PVT blended junction stays within per-axis speed limits");
+        }
+        Check(movingJunctions > session.Curves.Count * 0.7,
+            "PVT no longer commands a zero-speed stop at each gentle curve sample: " + movingJunctions + "/" + session.Curves.Count +
+            ", first=" + (session.Curves.Count > 0 ? session.Curves[0].Start.X.ToString("R") + "," + session.Curves[0].End.X.ToString("R") + ";" + PathGeometry.Distance(session.Curves[0].EndVelocity, new MotionPoint(0, 0)).ToString("R") : "none"));
+        double maximumError = 0;
+        foreach (MotionSegment curve in session.Curves)
+            for (int j = 0; j <= 10; j++)
+                maximumError = Math.Max(maximumError, DistanceToPath(curve.At(j / 10.0), path));
+        Check(path[path.Length - 1].Y > 3.99 && maximumError < 0.05,
+            "PVT blended segments preserve the curve endpoints with bounded chord deviation");
+        follower.Cancel(); session.Flush();
+    }
+
+    private static void CausalSplineMouseIntegration()
+    {
+        FollowSession session = new FollowSession { Capacity = 3 };
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100,
+            new MotionPoint(0, 0), InterpolationMode.Spline);
+        session.Time = 10; follower.SubmitMm(new MotionPoint(1, 0));
+        for (int i = 0; i < 500 && follower.PendingPointCount > 0; i++)
+        { session.Time += 20; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Targets.Count > 0,
+            "UI timed Spline emits the first segment without waiting for a future mouse point");
+        int firstCount = session.Targets.Count;
+        foreach (MotionPoint control in session.Targets)
+            Check(Math.Abs(control.Y) < 1e-12 && control.X >= 0 && control.X <= 1,
+                "First UI Hermite segment is a straight line");
+        session.Time += 10; follower.SubmitMm(new MotionPoint(1, 1));
+        follower.SubmitMm(new MotionPoint(1, 1)); follower.SubmitMm(new MotionPoint(1, 1.00001));
+        Check(follower.PendingPointCount == 1, "UI Spline skips duplicate/near points without queuing extra curves");
+        session.BusyUntil = session.Time + 200;
+        for (int i = 0; i < 700 && follower.PendingPointCount > 0; i++)
+        { session.Time += 20; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Retries > 0,
+            "Causal curved Spline survives controller backpressure: " + follower.Error);
+        bool curved = false;
+        for (int i = firstCount; i < session.Targets.Count; i++)
+            if (session.Targets[i].X > 1.05) curved = true;
+        Check(curved, "Second UI segment follows the preceding horizontal tangent instead of a vertical straight chord");
+        Check(PathGeometry.Distance(session.Targets[session.Targets.Count - 1], new MotionPoint(1, 1)) < 1e-12,
+            "UI Spline retains the exact raw endpoint instead of the former weighted point");
+        Check(PathGeometry.Distance(session.Curves[session.Curves.Count - 1].End, new MotionPoint(1, 1)) < 1e-12,
+            "Controller stopping tail reaches the raw Hermite endpoint");
+        follower.Cancel(); session.Flush();
+
+        FollowSession tiny = new FollowSession();
+        CanvasFollower shortCurve = new CanvasFollower(tiny, delegate { return tiny.Time; });
+        shortCurve.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 0,
+            new MotionPoint(0, 0), InterpolationMode.Spline);
+        tiny.Time = 10; shortCurve.SubmitMm(new MotionPoint(1, 0));
+        tiny.Time = 11; shortCurve.SubmitMm(new MotionPoint(1, 0.001));
+        for (int i = 0; i < 500 && shortCurve.PendingPointCount > 0; i++)
+        { tiny.Time += 20; shortCurve.Pump(); tiny.Flush(); }
+        Check(shortCurve.Active && shortCurve.PendingPointCount == 0 &&
+            PathGeometry.Distance(tiny.Targets[tiny.Targets.Count - 1], new MotionPoint(1, 0.001)) < 1e-12,
+            "Sub-tick curve input drains to its endpoint without a minimum motion block for each point");
+        shortCurve.Cancel(); tiny.Flush();
+
+        FollowSession boundary = new FollowSession();
+        CanvasFollower bounded = new CanvasFollower(boundary, delegate { return boundary.Time; });
+        bounded.BeginTimedPath(1, 2, 15, 15, 25, 30,
+            new CanvasSettings(-1, 1, -1, 1, 100, 100, "mm"), 1, 0, new MotionPoint(0, 0), InterpolationMode.Spline);
+        boundary.Time = 10; bounded.SubmitMm(new MotionPoint(1, 0));
+        boundary.Time = 20; bounded.SubmitMm(new MotionPoint(1, 1));
+        for (int i = 0; i < 500 && bounded.Active && bounded.PendingPointCount > 0; i++)
+        { boundary.Time += 20; bounded.Pump(); boundary.Flush(); }
+        Check(!bounded.Active && bounded.Error.Contains("坐标范围"), "Host Hermite corner overshoot is rejected before out-of-range controls are sent");
+        foreach (MotionPoint control in boundary.Targets)
+            Check(control.X <= 1 && control.Y <= 1, "No out-of-range spline control reaches the controller");
+    }
+
+    private static void ContinuousSplineJunctions()
+    {
+        FollowSession session = new FollowSession { Capacity = 3, BusyUntil = 350 };
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100,
+            new MotionPoint(0, 0), InterpolationMode.Spline);
+        MotionPoint[] path = { new MotionPoint(1, 0), new MotionPoint(2, 0), new MotionPoint(2, 1),
+            new MotionPoint(3, 1), new MotionPoint(4, 1) };
+        foreach (MotionPoint point in path) { session.Time += 10; follower.SubmitMm(point); }
+        for (int i = 0; i < 700 && follower.PendingPointCount > 0; i++)
+        { session.Time += 20; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Retries > 0,
+            "Continuous Hermite stream drains through backpressure: " + follower.Error);
+        int moving = 0;
+        for (int i = 0; i + 2 < session.Targets.Count; i++)
+        {
+            if (i > 0) Check(PathGeometry.Distance(session.Targets[i - 1], session.Targets[i]) > 1e-12,
+                "Continuous spline has no repeated endpoint controls inside the stroke");
+            MotionSegment curve = session.Curves[i];
+            if (PathGeometry.Distance(curve.End, new MotionPoint(0, 0)) > 0.05 &&
+                PathGeometry.Distance(curve.End, path[path.Length - 1]) > 0.05)
+            {
+                Check(PathGeometry.Distance(curve.EndVelocity, new MotionPoint(0, 0)) > 1e-5,
+                    "Actual controller spline passes every interior junction at nonzero speed");
+                moving++;
+            }
+            if (i > 0) Check(PathGeometry.Distance(session.Curves[i - 1].EndVelocity, curve.StartVelocity) < 1e-10,
+                "Controller history is shared across all Hermite segments");
+        }
+        Check(moving > 10 && session.Begins == 1, "One continuous stream crosses multiple Hermite segments");
+        MotionSegment final = session.Curves[session.Curves.Count - 1];
+        Check(PathGeometry.Distance(final.End, path[path.Length - 1]) < 1e-12 &&
+            PathGeometry.Distance(final.EndVelocity, new MotionPoint(0, 0)) < 1e-12,
+            "Only the exhausted trajectory receives the endpoint stopping tail");
+        follower.Cancel(); session.Flush();
+
+        FollowSession dense = new FollowSession { Capacity = 20 };
+        CanvasFollower live = new CanvasFollower(dense, delegate { return dense.Time; });
+        live.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100,
+            new MotionPoint(0, 0), InterpolationMode.Spline);
+        for (int i = 1; i <= 400; i++)
+        {
+            dense.Time = i * 10;
+            double angle = i * Math.PI / 400;
+            live.SubmitMm(new MotionPoint(2 * Math.Sin(angle), 2 * (1 - Math.Cos(angle))));
+            if (i % 2 == 0) { live.Pump(); dense.Flush(); }
+        }
+        for (int i = 0; i < 100 && live.PendingPointCount > 0; i++)
+        { dense.Time += 20; live.Pump(); dense.Flush(); }
+        Check(live.Active && live.PendingPointCount == 0 && dense.Time < 5500,
+            "100 Hz curved mouse input follows online without per-point stop/time overhead: " + live.Error +
+            ", pending=" + live.PendingPointCount + ", time=" + dense.Time);
+        Check(dense.Targets.Count < 300, "20 ms control sampling crosses raw mouse point boundaries");
+        int stopped = 0;
+        foreach (MotionSegment curve in dense.Curves)
+        {
+            if (curve.End.Y > 0.1 && curve.End.Y < 3.8 &&
+                PathGeometry.Distance(curve.EndVelocity, new MotionPoint(0, 0)) < 1e-5) stopped++;
+            double seconds = curve.DurationMs / 1000;
+            Check(TrajectoryMath.PeakVelocity(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 150.00001 &&
+                TrajectoryMath.PeakVelocity(curve.Start.Y, curve.End.Y, curve.StartVelocity.Y, curve.EndVelocity.Y, seconds) <= 150.00001 &&
+                TrajectoryMath.PeakAcceleration(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 250000.0001 &&
+                TrajectoryMath.PeakAcceleration(curve.Start.Y, curve.End.Y, curve.StartVelocity.Y, curve.EndVelocity.Y, seconds) <= 300000.0001,
+                "Continuous actual interpolation remains within both axis limits");
+        }
+        Check(stopped == 0, "Dense curved drawing has no internal zero-speed stops");
+        live.Cancel(); dense.Flush();
+
+        FollowSession varying = new FollowSession { Capacity = 20 };
+        CanvasFollower changing = new CanvasFollower(varying, delegate { return varying.Time; });
+        changing.BeginTimedPath(1, 2, 15, 15, 0.0001M, 0.0001M, CanvasSettings.Default, 1, 100,
+            new MotionPoint(0, 0), InterpolationMode.Spline);
+        double x = 0;
+        for (int i = 1; i <= 160; i++)
+        {
+            varying.Time = i * 10; x += i <= 80 ? 0.02 : 0.002;
+            changing.SubmitMm(new MotionPoint(x, 0));
+            if (i % 2 == 0) { changing.Pump(); varying.Flush(); }
+        }
+        for (int i = 0; i < 600 && changing.PendingPointCount > 0; i++)
+        { varying.Time += 20; changing.Pump(); varying.Flush(); }
+        Check(changing.Active && changing.PendingPointCount == 0,
+            "A large drawing-speed decrease decelerates continuously within configured limits: " + changing.Error);
+        foreach (MotionSegment curve in varying.Curves)
+        {
+            double seconds = curve.DurationMs / 1000;
+            Check(TrajectoryMath.PeakAcceleration(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 1.000001,
+                "Continuous drawing-speed changes preserve the actual controller acceleration bound");
+        }
+        changing.Cancel(); varying.Flush();
+    }
+
+    private static void TimedMouseFollow()
+    {
+        foreach (InterpolationMode mode in new InterpolationMode[] { InterpolationMode.PVT, InterpolationMode.Spline })
+        {
+            FollowSession fast = RunTimedLine(mode, 20), slow = RunTimedLine(mode, 40);
+            double fastTime = 0, slowTime = 0;
+            foreach (double duration in fast.Durations) fastTime += duration;
+            foreach (double duration in slow.Durations) slowTime += duration;
+            Check(slowTime > fastTime * 1.15, mode + " slower drawing produces slower motion on the same path: " + fastTime + "," + slowTime);
+
+            FollowSession jitter = new FollowSession { BusyUntil = 350 };
+            CanvasFollower follower = new CanvasFollower(jitter, delegate { return jitter.Time; });
+            follower.BeginTimedPath(1, 2, 1, 0.2M, 0.0001M, 0.00004M,
+                new CanvasSettings(-20, 20, -20, 20, 200, 800, "mm"), 1, 100, new MotionPoint(0, 0), mode);
+            jitter.Time = 35; follower.SubmitMm(new MotionPoint(0.07, 0));
+            jitter.Time = 55; follower.SubmitMm(new MotionPoint(0.15, 0));
+            jitter.Time = 115; follower.Pump(); jitter.Flush();
+            Check(Math.Abs(follower.MouseSpeedMmPerSecond - 150.0 / 115) < 1e-9,
+                mode + " a delayed 115 ms sample uses its measured elapsed time");
+            double before = follower.SmoothedMouseSpeedMmPerSecond;
+            jitter.Time = 116; follower.SubmitMm(new MotionPoint(0.15, 0.1));
+            jitter.Time = 117; follower.SubmitMm(new MotionPoint(0.15, 0));
+            jitter.Time = 215; follower.Pump(); jitter.Flush();
+            Check(follower.SmoothedMouseSpeedMmPerSecond > before && follower.SmoothedMouseSpeedMmPerSecond < 4,
+                mode + " temporal smoothing damps a speed step without changing geometry");
+            for (int i = 0; i < 650 && follower.PendingPointCount > 0; i++)
+            { jitter.Time += 20; follower.Pump(); jitter.Flush(); }
+            Check(follower.Active && follower.PendingPointCount == 0 && jitter.Retries > 0,
+                mode + " timed sampling survives backpressure without consuming unsent vertices: " + follower.Error +
+                ", pending=" + follower.PendingPointCount + ", retries=" + jitter.Retries + ", time=" + jitter.Time);
+            MotionPoint[] shape = { new MotionPoint(0.07, 0), new MotionPoint(0.15, 0), new MotionPoint(0.15, 0.1), new MotionPoint(0.15, 0) };
+            foreach (MotionSegment curve in jitter.Curves)
+            {
+                for (int i = 0; i <= 20; i++)
+                    Check(DistanceToPath(curve.At(i / 20.0), shape) <= 0.040001,
+                        mode + " timed interpolation preserves the corner and reversal within its smoothing tolerance");
+                double seconds = curve.DurationMs / 1000;
+                Check(TrajectoryMath.PeakVelocity(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 5.000001 &&
+                    TrajectoryMath.PeakVelocity(curve.Start.Y, curve.End.Y, curve.StartVelocity.Y, curve.EndVelocity.Y, seconds) <= 0.250001,
+                    mode + " timed following respects independent axis speed limits and scales");
+                Check(TrajectoryMath.PeakAcceleration(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 0.500001 &&
+                    TrajectoryMath.PeakAcceleration(curve.Start.Y, curve.End.Y, curve.StartVelocity.Y, curve.EndVelocity.Y, seconds) <= 0.050001,
+                    mode + " timed following respects independent acceleration limits");
+            }
+            int vertex = 0;
+            foreach (MotionPoint control in jitter.Targets)
+                if (vertex < shape.Length && PathGeometry.Distance(control, shape[vertex]) <= 0.020001) vertex++;
+            Check(vertex == shape.Length, mode + " all within-window corners and reversals execute in order");
+            jitter.Time += 1000; follower.Pump(); jitter.Flush();
+            Near(follower.MouseSpeedMmPerSecond, 0, mode + " stationary input resets estimated speed");
+            jitter.Time += 100; follower.SubmitMm(new MotionPoint(0.16, 0)); follower.Pump(); jitter.Flush();
+            Near(follower.MouseSpeedMmPerSecond, 0.1, mode + " resuming after a pause uses a fresh 100 ms sampling window");
+            int sent = jitter.Targets.Count;
+            jitter.Time += 1; follower.SubmitMm(new MotionPoint(0.17, 0)); follower.Cancel(); jitter.Flush();
+            jitter.Time += 100; follower.Pump(); jitter.Flush();
+            Check(!follower.Active && follower.PendingPointCount == 0 && jitter.Targets.Count == sent && jitter.Aborts == 1,
+                mode + " cancellation clears sampled and unsampled input");
+        }
+    }
+
     private static void ConstraintMath()
     {
         double peak = TrajectoryMath.PeakVelocity(0, 1, 0, 10, 0.1);
         Check(peak > 13.3 && peak < 13.34, "Cubic PVT peak velocity is evaluated inside the segment");
         Check(TrajectoryMath.PeakAcceleration(0, 1, 0, 10, 0.1) > 0, "Cubic PVT acceleration includes the segment interior");
         UniformSplineStream stream = new UniformSplineStream(new MotionPoint(0, 0), 60);
+        MotionSegment preview = stream.Preview(new MotionPoint(1, 0));
+        MotionSegment repeatedPreview = stream.Preview(new MotionPoint(1, 0));
+        Check(PathGeometry.Distance(preview.End, repeatedPreview.End) < 1e-12 &&
+            PathGeometry.Distance(preview.EndVelocity, repeatedPreview.EndVelocity) < 1e-12,
+            "Repeated spline previews do not advance accepted controller history");
         MotionSegment first = stream.Append(new MotionPoint(0.06, 0));
         MotionSegment second = stream.Append(new MotionPoint(0.06, 0.06));
         Check(PathGeometry.Distance(first.EndVelocity, second.StartVelocity) < 1e-9, "Uniform spline keeps shared velocity continuous");
@@ -291,13 +582,12 @@ internal static class ModuleTests
             MotionPlan slow = MotionPlanningService.Build(circle, options, new MotionPoint(0, 0));
             options.MaximumXAcceleration = options.MaximumYAcceleration = 100000;
             MotionPlan relaxed = MotionPlanningService.Build(circle, options, new MotionPoint(0, 0));
-            Check(mode == InterpolationMode.PVT ? slow.DurationMs > relaxed.DurationMs : slow.Program == relaxed.Program,
-                mode + " acceleration behavior follows its planning mode");
+            Check(slow.Program == relaxed.Program,
+                mode + " controller LINEAR geometry is independent of acceleration configuration");
             options.Speed = 10;
             options.MaximumXAcceleration = options.MaximumYAcceleration = 0.1;
             MotionPlan fast = MotionPlanningService.Build(circle, options, new MotionPoint(0, 0));
-            Check(mode == InterpolationMode.PVT ? fast.DurationMs >= relaxed.DurationMs : fast.DurationMs < slow.DurationMs * 0.6,
-                mode + " speed changes retain the mode's acceleration constraints");
+            Check(fast.DurationMs < slow.DurationMs * 0.6, mode + " host curve schedule responds to its requested speed");
             if (mode == InterpolationMode.Spline)
                 Check(fast.Blocks[1].SplineTimeMs < 100, "Spline circle TM no longer stalls at 264.744 ms");
         }
@@ -619,7 +909,7 @@ internal static class ModuleTests
 
     private static int Main()
     {
-        try { Execution(); Cancellation(); Homing(); PlcHoming(); FeedbackAndManual(); Files(); PointToPointProfile(); FollowFlowControl(); GeometryFollowPlanning(); FollowTimingMeasurement(); ConstraintMath(); DiagnosticErrors(); Console.WriteLine("PASS: " + checks + " module assertions; no UI or hardware accessed."); return 0; }
+        try { Execution(); Cancellation(); Homing(); PlcHoming(); FeedbackAndManual(); Files(); PointToPointProfile(); FollowFlowControl(); GeometryFollowPlanning(); FollowTimingMeasurement(); TimedMouseFollow(); PvtJunctionContinuity(); CausalSplineMouseIntegration(); ContinuousSplineJunctions(); ConstraintMath(); DiagnosticErrors(); Console.WriteLine("PASS: " + checks + " module assertions; no UI or hardware accessed."); return 0; }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
 }

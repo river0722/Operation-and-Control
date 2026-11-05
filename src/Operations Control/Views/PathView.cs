@@ -99,7 +99,6 @@ namespace Operations_Control.Views
             drawingCanvas.Settings = actualCanvas.Settings = mapping;
             ToolTip followSpeedHint = new ToolTip(components);
             followSpeedHint.SetToolTip(speed, "此速度用于生成完整路径规划。鼠标随动根据画速自动计算，并受每轴配置速度上限约束。");
-            followSpeedHint.SetToolTip(acceleration, "PVT 路径加速度上限，同时受 X/Y 每轴最大加速度约束。");
             followSpeedHint.SetToolTip(interpolation, "直线插补按线段运行；圆弧插补识别同圆采样点，其余部分按直线运行。这两种模式下，鼠标随动使用 PVT。");
             hardwareConfirmed.Enabled = !simulation; lag.Enabled = simulation;
             drawing = drawingCanvas.GetPath();
@@ -119,7 +118,7 @@ namespace Operations_Control.Views
             enableButton.Click += delegate { EnableAxes(true); };
             disableButton.Click += delegate { EnableAxes(false); };
             homeButton.Click += delegate { StartHoming(); };
-            foreach (NumericUpDown input in new NumericUpDown[] { speed, acceleration, spacing, coordinate, programNumber, unitlessScale, lag }) input.ValueChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
+            foreach (NumericUpDown input in new NumericUpDown[] { speed, spacing, coordinate, programNumber, unitlessScale, lag }) input.ValueChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
             interpolation.SelectedIndexChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
             continuousPvt.CheckedChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
             hardwareConfirmed.CheckedChanged += delegate { UpdateButtons(); };
@@ -212,7 +211,7 @@ namespace Operations_Control.Views
             drawingCanvas.LoadPath(drawing); InvalidatePlan();
             Report(drawing.Source + " · " + drawing.Strokes.Count + " 笔画 / " + drawing.PointCount + " 点", false);
         }
-        private void InvalidatePlan() { plan = null; programText.Clear(); autoAcceleration.Text = "不设限"; UpdateButtons(); }
+        private void InvalidatePlan() { plan = null; programText.Clear(); curveTolerance.Text = "0.01"; UpdateButtons(); }
         private void Report(string message, bool error)
         {
             feedbackLabel.Text = message; feedbackLabel.ForeColor = error ? Color.Firebrick : SystemColors.ControlText;
@@ -227,8 +226,6 @@ namespace Operations_Control.Views
             importButton.Enabled = clearButton.Enabled = clearActualButton.Enabled = undoButton.Enabled = shapeButton.Enabled = transformButton.Enabled = !locked;
             geometry.Enabled = planning.Enabled = advanced.Enabled = transforms.Enabled = !locked;
             continuousPvt.Enabled = !locked && SelectedInterpolation == InterpolationMode.PVT;
-            acceleration.Visible = SelectedInterpolation == InterpolationMode.PVT;
-            autoAcceleration.Visible = SelectedInterpolation != InterpolationMode.PVT;
             hardwareConfirmed.Enabled = !locked && !simulation;
             lag.Enabled = !locked && simulation;
             drawingCanvas.DrawingEnabled = drawingCanvas.Enabled = !IsBusy && (!externalBusy || following);
@@ -299,12 +296,12 @@ namespace Operations_Control.Views
                 options.MaximumXAcceleration = maximumXAcceleration; options.MaximumYAcceleration = maximumYAcceleration;
                 DrawingPath copy = drawing.Copy();
                 MotionPoint initial = session.IsConnected ? mapping.FromCounts(lastSample.XCounts, lastSample.YCounts) : new MotionPoint(0, 0);
-                Report(SelectedInterpolation == InterpolationMode.PVT ? "正在生成下位机规划程序与预览…" : "正在规划完整路径…", false);
+                Report("正在上位机规划曲线并生成直线段…", false);
                 Background(delegate { return MotionPlanningService.Build(copy, options, initial); }, delegate(MotionPlan value)
                 {
                     plan = value; programText.Text = value.Program;
-                    autoAcceleration.Text = "不设限";
-                    Report((value.Options.Mode == InterpolationMode.PVT ? "PVT 下位机规划预览" : interpolation.Text) + " · " + value.Segments.Count + " 段 · " + (value.DurationMs / 1000).ToString("0.00") + " s", false);
+                    curveTolerance.Text = value.Options.LinearizationTolerance.ToString("0.###", CultureInfo.InvariantCulture);
+                    Report(interpolation.Text + " 主机规划 · " + value.Segments.Count + " 段 · " + (value.DurationMs / 1000).ToString("0.00") + " s", false);
                 });
             });
         }

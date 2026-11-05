@@ -88,6 +88,9 @@
     <Compile Include="Models\PathModels.cs" />
     <Compile Include="Models\DeviceStatus.cs" />
     <Compile Include="Motion\PathGeometry.cs" />
+    <Compile Include="Motion\CausalHermiteSpline.cs" />
+    <Compile Include="Motion\HermiteArcLengthTable.cs" />
+    <Compile Include="Motion\ContinuousSplineSampler.cs" />
     <Compile Include="Files\DxfReader.cs" />
     <Compile Include="Motion\TrajectoryPlanner.cs" />
     <Compile Include="Motion\LinearTrajectorySampler.cs" />

@@ -543,7 +543,9 @@ internal static class SmokeTests
         DrawMouse(canvases.DrawingCanvas, "OnMouseDown", farStartX, farStartY); Pump(120);
         DrawMouse(canvases.DrawingCanvas, "OnMouseUp", farStartX, farStartY); Pump(120);
         Check(!canvases.Follow.Checked && Position(session, form) == rejectedX && Position(session, form, 2) == rejectedY,
-            "Mouse follow must reject a start point away from the controller position");
+            "Mouse follow must reject a start point away from the controller position; enabled=" + canvases.Follow.Checked +
+            ", position=" + Position(session, form) + "," + Position(session, form, 2) + ", target=" + farStartX + "," + farStartY +
+            ", report=" + Find<PathView>(form).StatusText);
         canvases.Follow.Checked = true;
         // Mouse follow must start at the current controller position.
         double followStartX = Position(session, form) / canvases.Settings.XCountsPerUnit;
@@ -571,7 +573,10 @@ internal static class SmokeTests
             DrawMouse(canvases.DrawingCanvas, "OnMouseMove", 4, 3);
             Check(pathFollower.PendingPointCount >= 2, "Blocked UI dispatch retains the detour and return rather than replacing them with the latest target");
             release.Set();
-            Until(delegate { return pathFollower.PendingPointCount == 0 && Math.Abs(Position(session, form) - firstFollowX) < 10 && Math.Abs(Position(session, form, 2) - firstFollowY) < 10; },
+            Until(delegate {
+                if (!pathFollower.Active) throw new Exception("Spline detour stopped: " + pathFollower.Error);
+                return pathFollower.PendingPointCount == 0 && Math.Abs(Position(session, form) - firstFollowX) < 10 && Math.Abs(Position(session, form, 2) - firstFollowY) < 10;
+            },
                 "Spline following finishes the queued detour and returns to its final endpoint");
         }
         DrawMouse(canvases.DrawingCanvas, "OnMouseMove", -8, -6); Pump(110);

@@ -15,6 +15,8 @@ namespace Operations_Control.Communication
             StringBuilder text = new StringBuilder();
             text.AppendLine("; Generated XY trajectory. Units: mm, mm/s, milliseconds.");
             text.AppendLine("; Host planning mode: " + o.Mode);
+            if (o.Mode == InterpolationMode.PVT || o.Mode == InterpolationMode.Spline)
+                text.AppendLine("; Host curve planning; LINEAR chord geometric error <= " + N(o.LinearizationTolerance) + " mm.");
             text.AppendLine("; Reserved coordinate system and program must be verified before hardware use.");
             text.AppendLine("; I42=0 selects TM timing globally. Isx90=1000 selects seconds for velocity.");
             text.AppendLine("CLOSE"); text.AppendLine("&" + o.CoordinateSystem);
@@ -23,7 +25,7 @@ namespace Operations_Control.Communication
             text.AppendLine("I42=0"); text.AppendLine("I" + feedTimeVariable + "=1000");
             text.AppendLine("I" + (5013 + o.CoordinateSystem * 100) + "=5");
             text.AppendLine("OPEN PROG " + o.ProgramNumber + " CLEAR"); text.AppendLine("ABS");
-            text.AppendLine("; 5 ms controller segmentation. Curved host plans arrive as sampled LINEAR moves.");
+            text.AppendLine("; Host PVT/Spline geometry is sent as timed LINEAR chords.");
             text.AppendLine("INC(R)"); text.AppendLine("NORMAL K-1"); text.AppendLine("TA0 TS0");
             foreach (PlannedStroke block in plan.Blocks)
             {

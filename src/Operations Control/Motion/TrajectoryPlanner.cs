@@ -20,7 +20,8 @@ namespace Operations_Control.Motion
             foreach (List<MotionPoint> raw in drawing.Strokes)
             {
                 foreach (MotionPoint p in raw) if (!options.Mapping.Contains(p)) throw new ArgumentException("路径超出行程。请调整图形大小或偏移后重新规划。");
-                List<MotionPoint> points = IsNative(effective.Mode) ? new List<MotionPoint>(raw) : PathGeometry.Resample(raw, options.Spacing);
+                List<MotionPoint> points = IsNative(effective.Mode) ? new List<MotionPoint>(raw) :
+                    PathGeometry.SimplifyCollinear(PathGeometry.Resample(raw, options.Spacing));
                 bool hasTransfer = PathGeometry.Distance(previous, points[0]) > 0.000001;
                 if (hasTransfer)
                 {
@@ -42,7 +43,7 @@ namespace Operations_Control.Motion
         private static PlanningOptions CopyOptions(PlanningOptions o)
         {
             PlanningOptions n = new PlanningOptions(); n.Mode = o.Mode; n.Speed = o.Speed; n.Acceleration = o.Acceleration; n.Spacing = o.Spacing; n.ContinuousPvt = o.ContinuousPvt;
-            n.LinearizationTolerance = o.LinearizationTolerance; n.LinearizationPeriodMs = o.LinearizationPeriodMs;
+            n.LinearizationTolerance = o.LinearizationTolerance;
             n.MinimumSegmentMs = o.MinimumSegmentMs; n.CoordinateSystem = o.CoordinateSystem; n.ProgramNumber = o.ProgramNumber;
             n.XMotor = o.XMotor; n.YMotor = o.YMotor; n.Mapping = o.Mapping;
             n.MaximumXSpeed = o.MaximumXSpeed; n.MaximumYSpeed = o.MaximumYSpeed;

@@ -54,6 +54,11 @@ namespace Operations_Control.Motion
             MotionSegment segment = TrajectoryMath.SplineSegment(controls[0], controls[1], controls[2], controls[3], time);
             controls.RemoveAt(0); return segment;
         }
+        public MotionSegment Preview(MotionPoint point)
+        {
+            if (ended) throw new InvalidOperationException("Spline stream has ended.");
+            return TrajectoryMath.SplineSegment(controls[0], controls[1], controls[2], point, time);
+        }
         public IList<MotionSegment> End()
         {
             List<MotionSegment> tail = new List<MotionSegment>();

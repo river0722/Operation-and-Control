@@ -27,16 +27,14 @@ namespace Operations_Control.Models
         public double MaximumXAcceleration = 100000, MaximumYAcceleration = 100000;
         public bool ContinuousPvt = true;
         public double LinearizationTolerance = 0.01;
-        public int LinearizationPeriodMs = 20;
         public int MinimumSegmentMs = 50, CoordinateSystem = 1, ProgramNumber = 20;
         public int XMotor = 1, YMotor = 2;
         public CanvasSettings Mapping = CanvasSettings.Default;
         public void Validate()
         {
             if (!Enum.IsDefined(typeof(InterpolationMode), Mode)) throw new ArgumentException("插补模式无效。");
-            if (!Finite(LinearizationTolerance) || LinearizationTolerance < 0.000001 || LinearizationTolerance > 1 ||
-                LinearizationPeriodMs < 10 || LinearizationPeriodMs > 1000 || LinearizationPeriodMs % 5 != 0)
-                throw new ArgumentException("直线离散误差应为 0.000001～1 mm，周期应为 10～1000 ms 且为 5 ms 的整数倍。");
+            if (!Finite(LinearizationTolerance) || LinearizationTolerance < 0.000001 || LinearizationTolerance > 1)
+                throw new ArgumentException("曲线离散误差应为 0.000001～1 mm。");
             if (!Finite(Speed) || !Finite(Acceleration) || !Finite(Spacing) || Speed <= 0 || Speed > 1000 ||
                 Acceleration <= 0 || Acceleration > 100000 || Spacing < 0.001 || Spacing > 100)
                 throw new ArgumentException("速度、加速度或采样间距超出范围。");
@@ -94,6 +92,7 @@ namespace Operations_Control.Models
         public readonly List<MotionSegment> CurveSegments = new List<MotionSegment>();
         public bool Transfer, StopAfter;
         public double SplineTimeMs;
+        public double MaximumDeviation;
     }
 
     public sealed class MotionPlan

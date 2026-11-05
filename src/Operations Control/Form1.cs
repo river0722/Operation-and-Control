@@ -450,7 +450,7 @@ namespace Operations_Control
                 canvases.Follow.Checked = false;
                 Report("鼠标随动只能从启用时锁定的当前下位机位置开始。请取消后重新定位并启用随动。", true); return;
             }
-            follower.BeginPath(motion.XAxis, motion.YAxis, configuration.Axis(motion.XAxis).MaximumSpeed, configuration.Axis(motion.YAxis).MaximumSpeed,
+            follower.BeginTimedPath(motion.XAxis, motion.YAxis, configuration.Axis(motion.XAxis).MaximumSpeed, configuration.Axis(motion.YAxis).MaximumSpeed,
                 configuration.Axis(motion.XAxis).MaximumAcceleration, configuration.Axis(motion.YAxis).MaximumAcceleration,
                 canvases.Settings, pathView.CoordinateSystem, CanvasFollower.DefaultDelayMs,
                 new MotionPoint(followAnchor.X, followAnchor.Y), pathView.FollowInterpolation);
@@ -471,9 +471,10 @@ namespace Operations_Control
             if (pathView != null) pathView.ShowFollowTiming(follower.Timing, follower.Active);
             if (follower.Active)
             {
-                feedback.Text = pathView.FollowInterpolation + " 轨迹随动 · 几何规划 " + follower.FollowSpeedMmPerSecond.ToString("0.#") +
-                    " mm/s · 待发送 " + follower.PendingPointCount + " 点 · " + (follower.WaitingForBuffer ? "缓冲等待，轨迹保留" : "按顺序复刻路径") + " · 松开停止";
-                feedback.ForeColor = follower.WaitingForBuffer ? UiTheme.Warning : UiTheme.Primary;
+                feedback.Text = pathView.FollowInterpolation + " 随动 · 鼠标估算 " + follower.MouseSpeedMmPerSecond.ToString("0.#") +
+                    " · 规划参考 " + follower.FollowSpeedMmPerSecond.ToString("0.#") + " mm/s · 待发送 " + follower.PendingPointCount +
+                    " 点 · " + (follower.WaitingForBuffer ? "缓冲等待" : follower.SpeedLimited ? "轨迹约束，已减速" : "按画速跟随") + " · 松开停止";
+                feedback.ForeColor = follower.WaitingForBuffer || follower.SpeedLimited ? UiTheme.Warning : UiTheme.Primary;
             }
         }
 

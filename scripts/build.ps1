@@ -35,6 +35,12 @@ Write-Output "Application: $application"
 if ($Test) {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v3.5\csc.exe'
     if (-not (Test-Path -LiteralPath $compiler)) { throw '.NET Framework 3.5 compiler was not found.' }
+    $hermiteRunner = Join-Path $output 'OperationsControl.CausalHermiteTests.exe'
+    $hermiteSource = Join-Path $testRoot 'CausalHermiteTests.cs'
+    & $compiler /nologo /target:exe /platform:x86 "/out:$hermiteRunner" "/reference:$application" /reference:System.Core.dll $hermiteSource
+    if ($LASTEXITCODE -ne 0) { throw 'Causal Hermite test compilation failed.' }
+    & $hermiteRunner
+    if ($LASTEXITCODE -ne 0) { throw 'Causal Hermite tests failed.' }
     $runner = Join-Path $output 'OperationsControl.SmokeTests.exe'
     $source = Join-Path $testRoot 'SmokeTests.cs'
     & $compiler /nologo /target:exe /platform:x86 "/out:$runner" "/reference:$application" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll /reference:System.Design.dll $source
@@ -54,12 +60,6 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'Module test compilation failed.' }
     & $moduleRunner
     if ($LASTEXITCODE -ne 0) { throw 'Module tests failed.' }
-    $controllerRunner = Join-Path $output 'OperationsControl.ControllerPvtTests.exe'
-    $controllerSource = Join-Path $testRoot 'ControllerPvtTests.cs'
-    & $compiler /nologo /target:exe /platform:x86 "/out:$controllerRunner" "/reference:$application" /reference:System.Core.dll $controllerSource
-    if ($LASTEXITCODE -ne 0) { throw 'Controller PVT test compilation failed.' }
-    & $controllerRunner $ScreenshotDirectory
-    if ($LASTEXITCODE -ne 0) { throw 'Controller PVT tests failed.' }
     $motorRunner = Join-Path $output 'OperationsControl.MotorDebugTests.exe'
     $motorSource = Join-Path $testRoot 'MotorDebugTests.cs'
     & $compiler /nologo /target:exe /platform:x86 "/out:$motorRunner" "/reference:$application" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Core.dll $motorSource

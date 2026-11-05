@@ -11,7 +11,7 @@ namespace Operations_Control.Views
         private FlowLayoutPanel actions, planning, geometry, deviceActions, advanced, transforms;
         private TabControl tabs;
         private TabPage drawingTab, programTab, analysisTab, deviceTab;
-        private Label feedbackLabel, deviceLabel, autoAcceleration, followTimingLabel;
+        private Label feedbackLabel, deviceLabel, curveTolerance, followTimingLabel;
         private PictureBox teamLogo;
         private Button importButton, clearButton, clearActualButton, undoButton, shapeButton, transformButton, planButton, runButton, saveProgramButton, analyzeButton, exportButton;
         private Button enableButton, disableButton, homeButton;
@@ -93,7 +93,7 @@ namespace Operations_Control.Views
             endX = Number(-1000000, 1000000, 5, 3); endY = Number(-1000000, 1000000, 5, 3); startAngle = Number(-360, 360, 0, 1); sweepAngle = Number(-360, 360, 90, 1);
             scale = Number(0.0001M, 10000, 1, 4); offsetX = Number(-1000000, 1000000, 0, 3); offsetY = Number(-1000000, 1000000, 0, 3); unitlessScale = Number(0.001M, 1000000, 1, 3);
             speed = Number(0.001M, 1000, 5, 3); acceleration = Number(0.001M, 100000, 20, 3); spacing = Number(0.001M, 100, 0.5M, 3);
-            autoAcceleration = new Label { Text = "不设限", AutoSize = false, Width = 108, Height = 28, TextAlign = System.Drawing.ContentAlignment.MiddleLeft, Margin = new Padding(3) };
+            curveTolerance = new Label { Text = "0.01", AutoSize = false, Width = 108, Height = 28, TextAlign = System.Drawing.ContentAlignment.MiddleLeft, Margin = new Padding(3) };
             coordinate = Number(1, 16, 1, 0); programNumber = Number(1, 32767, 20, 0); lag = Number(0, 2000, 80, 0); plcNumber = Number(-1, 31, -1, 0); homeTimeout = Number(1, 600, 60, 0);
             hardwareConfirmed = new CheckBox { Text = "实机配置已确认", AutoSize = true, Margin = new Padding(6, 6, 3, 3) };
             continuousPvt = new CheckBox { Text = "连续 PVT", AutoSize = true, Checked = true, Margin = new Padding(6, 6, 3, 3) };
@@ -110,10 +110,7 @@ namespace Operations_Control.Views
             actions.Dock = DockStyle.Fill; actions.WrapContents = false;
             actions.Controls.AddRange(new Control[] { importButton, undoButton, clearButton, clearActualButton });
             planning.Dock = DockStyle.Fill; planning.WrapContents = true;
-            Panel accelerationInput = new Panel { Width = 88, Height = 30, Margin = new Padding(0) };
-            acceleration.Location = autoAcceleration.Location = new Point(0, 0);
-            accelerationInput.Controls.AddRange(new Control[] { acceleration, autoAcceleration });
-            Field(planning, "插补", interpolation); Field(planning, "目标速度 mm/s", speed); Field(planning, "加速度 mm/s²", accelerationInput); Field(planning, "间距 mm", spacing);
+            Field(planning, "插补", interpolation); Field(planning, "目标速度 mm/s", speed); Field(planning, "弦误差 mm", curveTolerance); Field(planning, "间距 mm", spacing);
             planning.Controls.AddRange(new Control[] { continuousPvt, planButton, runButton });
             teamLogo = new PictureBox { Name = "teamLogo", Image = Properties.Resources.TeamLogoBackground, Dock = DockStyle.Fill,
                 SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent, Margin = new Padding(8, 4, 12, 4), Padding = new Padding(6, 4, 6, 4),
