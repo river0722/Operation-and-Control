@@ -5,6 +5,10 @@
 *.user
 *.suo
 
+# IDE settings
+.idea/
+.vscode/
+
 # Python and operating system caches
 __pycache__/
 *.py[cod]
@@ -30,3 +34,7 @@ Desktop.ini
 !/examples/course-shapes.dxf
 /scripts/*
 !/scripts/build.ps1
+
+# Generated deliverables not kept in Git
+/output/
+/src/Operations Control.zip

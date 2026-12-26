@@ -1,1 +1,11 @@
+# Treat binary formats as binary so Git does not attempt text conversion
 *.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
