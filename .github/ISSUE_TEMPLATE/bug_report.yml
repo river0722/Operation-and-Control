@@ -1,0 +1,52 @@
+name: 问题反馈
+description: 报告可复现的 Bug 或异常行为
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请先搜索已有 Issue，确认问题尚未被报告。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？你期望的结果是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 观察 ...
+    validations:
+      required: true
+  - type: dropdown
+    id: run-mode
+    attributes:
+      label: 运行模式
+      options:
+        - 模拟模式
+        - PMAC 实机
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或提交
+      description: 请填写分支名或提交哈希。
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: Windows 版本、.NET Framework 版本、屏幕缩放比例等。
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 可粘贴日志或拖入截图；请先移除个人信息。
+      render: text

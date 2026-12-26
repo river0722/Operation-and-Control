@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 项目文档
+    url: https://github.com/river0722/Operation-and-Control/blob/main/docs/README.md
+    about: 先在这里查阅使用、验收和实现说明。
