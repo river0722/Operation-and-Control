@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" modified="2026-11-06T00:00:00.000Z" agent="Codex" version="26.0.0" type="device">
+  <diagram id="feedback" name="01 周期反馈">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="周期反馈：单队列、单查询在途" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#ffffff;fillColor=#24527a;strokeColor=#24527a;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="80" y="30" width="1380" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="页面定时器&#xA;50 毫秒 常规、 25 毫秒 手动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="230" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="运动流程管理、&#xA;反馈服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="390" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="控制器会话&#xA;单线程通讯队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="700" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="PMAC 通讯驱动&#xA;组件接口" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="1010" y="100" width="200" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="PMAC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="100" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="100" value="" style="edgeStyle=none;dashed=1;dashPattern=4 4;strokeColor=#d8e1eb;strokeWidth=1;startArrow=none;endArrow=none;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="195" y="160" as="sourcePoint" /><mxPoint x="195" y="740" as="targetPoint" /></mxGeometry></mxCell><mxCell id="101" value="" style="edgeStyle=none;dashed=1;dashPattern=4 4;strokeColor=#d8e1eb;strokeWidth=1;startArrow=none;endArrow=none;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="500" y="160" as="sourcePoint" /><mxPoint x="500" y="740" as="targetPoint" /></mxGeometry></mxCell><mxCell id="102" value="" style="edgeStyle=none;dashed=1;dashPattern=4 4;strokeColor=#d8e1eb;strokeWidth=1;startArrow=none;endArrow=none;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="810" y="160" as="sourcePoint" /><mxPoint x="810" y="740" as="targetPoint" /></mxGeometry></mxCell><mxCell id="103" value="" style="edgeStyle=none;dashed=1;dashPattern=4 4;strokeColor=#d8e1eb;strokeWidth=1;startArrow=none;endArrow=none;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1110" y="160" as="sourcePoint" /><mxPoint x="1110" y="740" as="targetPoint" /></mxGeometry></mxCell><mxCell id="104" value="" style="edgeStyle=none;dashed=1;dashPattern=4 4;strokeColor=#d8e1eb;strokeWidth=1;startArrow=none;endArrow=none;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1380" y="160" as="sourcePoint" /><mxPoint x="1380" y="740" as="targetPoint" /></mxGeometry></mxCell><mxCell id="8" value="周期触发；若已有查询在途则跳过本轮" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="195" y="210" as="sourcePoint" />
+            <mxPoint x="500" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="9" value="将反馈读取任务加入通讯队列" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="500" y="275" as="sourcePoint" />
+            <mxPoint x="810" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="10" value="#X P、#Y P、#X?、#Y?、#X F、#Y F&#xA;监测路径时另读 &amp;CS??" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="810" y="340" as="sourcePoint" />
+            <mxPoint x="1110" y="340" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="11" value="逐条命令/应答" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1110" y="405" as="sourcePoint" />
+            <mxPoint x="1380" y="405" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="12" value="位置、状态、误差响应" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1380" y="470" as="sourcePoint" />
+            <mxPoint x="1110" y="470" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="13" value="组件接口 调用完成、 错误" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1110" y="535" as="sourcePoint" />
+            <mxPoint x="810" y="535" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="14" value="回到 界面线程：更新共享快照&#xA;界面显示、 报警、 运行判定" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="810" y="600" as="sourcePoint" />
+            <mxPoint x="500" y="600" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="15" value="状态未知：反馈超过 1 秒 未更新&#xA;主窗口 的 100 毫秒 定时器只刷新显示，不另查 PMAC" style="shape=note;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="390" y="760" width="520" height="100" as="geometry" />
+        </mxCell>
+      <mxCell id="110" value="" style="edgeStyle=none;strokeColor=#24527a;strokeWidth=2;startArrow=none;endArrow=block;endSize=10;html=1;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="50" y="190" as="sourcePoint" /><mxPoint x="50" y="710" as="targetPoint" /></mxGeometry></mxCell><mxCell id="111" value="时&amp;#xA;间&amp;#xA;顺&amp;#xA;序" style="text;html=1;align=center;verticalAlign=middle;fontSize=14;fontStyle=1;fontColor=#24527a;" vertex="1" parent="1"><mxGeometry x="12" y="390" width="36" height="110" as="geometry" /></mxCell></root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="path" name="02 路径启动与停止">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" /><mxCell id="1" parent="0" />
+        <mxCell id="2" value="路径启动与停止：命令应答 ≠ 机械完成" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1"><mxGeometry x="80" y="30" width="1050" height="40" as="geometry" /></mxCell>
+        <mxCell id="3" value="路径页面、&#xA;运动流程管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1"><mxGeometry x="80" y="100" width="230" height="60" as="geometry" /></mxCell>
+        <mxCell id="4" value="反馈服务" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1"><mxGeometry x="390" y="100" width="200" height="60" as="geometry" /></mxCell>
+        <mxCell id="5" value="控制器会话、&#xA;单线程通讯队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1"><mxGeometry x="680" y="100" width="230" height="60" as="geometry" /></mxCell>
+        <mxCell id="6" value="PMAC 通讯驱动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1"><mxGeometry x="1000" y="100" width="200" height="60" as="geometry" /></mxCell>
+        <mxCell id="7" value="PMAC、 坐标系" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1"><mxGeometry x="1300" y="100" width="200" height="60" as="geometry" /></mxCell>
+        <mxCell id="8" value="启动路径：检查最新反馈/规划起点" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="195" y="210" as="sourcePoint" /><mxPoint x="490" y="210" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="9" value="入队：轴状态、位置、坐标系状态核对" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="195" y="275" as="sourcePoint" /><mxPoint x="795" y="275" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="10" value="读取 X/Y 轴位置与状态、&amp;CS??" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="795" y="340" as="sourcePoint" /><mxPoint x="1100" y="340" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="11" value="读取/返回状态" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1100" y="405" as="sourcePoint" /><mxPoint x="795" y="405" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="12" value="下载程序；核对 .LOG&#xA;轮询 &amp;CS??，最多 10 次、间隔 100 毫秒&#xA;发送 &amp;CS BnR 启动程序" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="795" y="470" as="sourcePoint" /><mxPoint x="1100" y="470" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="13" value="下载、 启动应答" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1100" y="535" as="sourcePoint" /><mxPoint x="795" y="535" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="14" value="运行状态：周期反馈判故障/越界/超时&#xA;完成条件：计划时长已过 + 轴到位 + 坐标系空闲到位" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="795" y="600" as="sourcePoint" /><mxPoint x="490" y="600" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="15" value="用户停止、 异常停止" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#b85450;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="195" y="665" as="sourcePoint" /><mxPoint x="795" y="665" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="16" value="&amp;CS A；逐轴状态核对后发送 J/ 或 K" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#b85450;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="795" y="730" as="sourcePoint" /><mxPoint x="1100" y="730" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="17" value="停止命令应答后仍继续反馈&#xA;确认轴速度零/到位、坐标系停止、两次位置稳定&#xA;停稳确认超时：10 秒，状态未知" style="shape=note;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="1"><mxGeometry x="390" y="760" width="700" height="120" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="follow" name="03 鼠标实时随动">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" /><mxCell id="1" parent="0" />
+        <mxCell id="2" value="鼠标实时随动：定时采样、分段追加、缓冲背压" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1"><mxGeometry x="80" y="30" width="1100" height="40" as="geometry" /></mxCell>
+        <mxCell id="3" value="鼠标、 鼠标绘图区域&#xA;目标输入" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1"><mxGeometry x="80" y="100" width="220" height="60" as="geometry" /></mxCell>
+        <mxCell id="4" value="绘图定时器、&#xA;实时随动器" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1"><mxGeometry x="390" y="100" width="220" height="60" as="geometry" /></mxCell>
+        <mxCell id="5" value="控制器会话&#xA;单线程通讯队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1"><mxGeometry x="700" y="100" width="220" height="60" as="geometry" /></mxCell>
+        <mxCell id="6" value="PMAC 通讯驱动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1"><mxGeometry x="1010" y="100" width="190" height="60" as="geometry" /></mxCell>
+        <mxCell id="7" value="PMAC&#xA;旋转缓冲、 坐标系" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1"><mxGeometry x="1290" y="100" width="230" height="60" as="geometry" /></mxCell>
+        <mxCell id="8" value="鼠标采样默认 100 毫秒（可配置）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="190" y="210" as="sourcePoint" /><mxPoint x="500" y="210" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="9" value="随动调度 每 20 毫秒；规划 点速度时间插补、 一阶样条插补 轨迹段" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="500" y="275" as="sourcePoint" /><mxPoint x="570" y="275" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="10" value="启动：查询 &amp;CS??；映射轴；配置旋转缓冲&#xA;打开旋转缓冲、 清空、 绝对模式" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="500" y="340" as="sourcePoint" /><mxPoint x="810" y="340" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="11" value="检查缓冲 PR；追加 点速度时间 TM、 一阶样条 TM 与点&#xA;首段后发送 &amp;CS R 启动" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="810" y="405" as="sourcePoint" /><mxPoint x="1105" y="405" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="12" value="命令/应答；执行旋转缓冲段" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1105" y="470" as="sourcePoint" /><mxPoint x="1405" y="470" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="13" value="周期反馈：位置/轴状态/坐标状态&#xA;更新画布与随动耗时" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1405" y="535" as="sourcePoint" /><mxPoint x="500" y="535" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="14" value="缓冲空间不足：保留该段；50 毫秒 后重试&#xA;连续 10 秒 无消化则停止并报错" style="shape=note;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="1"><mxGeometry x="390" y="760" width="560" height="100" as="geometry" /></mxCell>
+        <mxCell id="15" value="松开、 取消：关闭输入、坐标系中止、停止轴&#xA;仍需反馈确认实际停稳" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#b85450;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="190" y="600" as="sourcePoint" /><mxPoint x="810" y="600" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="16" value="鼠标输入周期与 PMAC 段 TM 是两个独立时间量；通讯任务仍由同一 单线程通讯队列串行执行。" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontColor=#37474f;" vertex="1" parent="1"><mxGeometry x="390" y="640" width="900" height="50" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="nx" name="04 NX 数据转发">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" /><mxCell id="1" parent="0" />
+        <mxCell id="2" value="NX 数据转发：复用上位机反馈，不新增 PMAC 查询" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1"><mxGeometry x="80" y="30" width="1150" height="40" as="geometry" /></mxCell>
+        <mxCell id="3" value="PMAC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1"><mxGeometry x="80" y="100" width="160" height="60" as="geometry" /></mxCell>
+        <mxCell id="4" value="PMAC 通讯驱动、&#xA;控制器会话" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1"><mxGeometry x="330" y="100" width="240" height="60" as="geometry" /></mxCell>
+        <mxCell id="5" value="反馈服务、&#xA;NX 数据转发桥" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1"><mxGeometry x="660" y="100" width="240" height="60" as="geometry" /></mxCell>
+        <mxCell id="6" value="脚本输入管道&#xA;标准输入、 单帧队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1"><mxGeometry x="990" y="100" width="230" height="60" as="geometry" /></mxCell>
+        <mxCell id="7" value="OPC UA 服务端&#xA;NX 客户端订阅" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1"><mxGeometry x="1310" y="100" width="220" height="60" as="geometry" /></mxCell>
+        <mxCell id="8" value="已有反馈读取&#xA;50 毫秒 常规、 手动 25 毫秒" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="160" y="210" as="sourcePoint" /><mxPoint x="450" y="210" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="9" value="反馈快照（原始计数 + 轴采样时间）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="450" y="275" as="sourcePoint" /><mxPoint x="780" y="275" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="10" value="新鲜快照打包 数据帧：帧号、位置、时间、轴映射&#xA;标准输入异步发送；仅保留最新帧，可跳号" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="780" y="340" as="sourcePoint" /><mxPoint x="1105" y="340" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="11" value="校验帧、 去重；原始计数 换算为 毫米&#xA;位置差分得到速度（3 帧窗口 + 12 赫兹 低通 + 死区）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#d6b656;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1105" y="405" as="sourcePoint" /><mxPoint x="1175" y="405" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="12" value="更新节点缓存；服务循环约每 10 毫秒 刷节点" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1105" y="470" as="sourcePoint" /><mxPoint x="1420" y="470" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="13" value="NX 读取 X/Y 轴位置与速度&#xA;OPC UA 订阅节拍由客户端决定" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1"><mxGeometry as="geometry"><mxPoint x="1420" y="535" as="sourcePoint" /><mxPoint x="1490" y="535" as="targetPoint" /></mxGeometry></mxCell>
+        <mxCell id="14" value="无有效帧 500 毫秒：速度归零&#xA;断开/关闭：发送零速度后关闭 OPC UA" style="shape=note;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="1"><mxGeometry x="660" y="760" width="530" height="100" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

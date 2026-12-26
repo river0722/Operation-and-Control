@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" version="26.0.0" type="device">
+  <diagram id="nx" name="04 NX 数据转发">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="NX 数据转发：复用上位机反馈，不新增 PMAC 查询" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="80" y="30" width="1150" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="PMAC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="PMAC 通讯驱动、&#xA;控制器会话" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="330" y="100" width="240" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="反馈服务、&#xA;NX 数据转发桥" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="660" y="100" width="240" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="脚本输入管道&#xA;标准输入、 单帧队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="990" y="100" width="230" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="OPC UA 服务端&#xA;NX 客户端订阅" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="1310" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="已有反馈读取&#xA;50 毫秒 常规、 手动 25 毫秒" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="160" y="210" as="sourcePoint" />
+            <mxPoint x="450" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="9" value="反馈快照（原始计数 + 轴采样时间）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="450" y="275" as="sourcePoint" />
+            <mxPoint x="780" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="10" value="新鲜快照打包 数据帧：帧号、位置、时间、轴映射&#xA;标准输入异步发送；仅保留最新帧，可跳号" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="780" y="340" as="sourcePoint" />
+            <mxPoint x="1105" y="340" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="11" value="校验帧、 去重；原始计数 换算为 毫米&#xA;位置差分得到速度（3 帧窗口 + 12 赫兹 低通 + 死区）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#d6b656;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1105" y="405" as="sourcePoint" />
+            <mxPoint x="1175" y="405" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="12" value="更新节点缓存；服务循环约每 10 毫秒 刷节点" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1105" y="470" as="sourcePoint" />
+            <mxPoint x="1420" y="470" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="13" value="NX 读取 X/Y 轴位置与速度&#xA;OPC UA 订阅节拍由客户端决定" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1420" y="535" as="sourcePoint" />
+            <mxPoint x="1490" y="535" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="14" value="无有效帧 500 毫秒：速度归零&#xA;断开/关闭：发送零速度后关闭 OPC UA" style="shape=note;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="660" y="760" width="530" height="100" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

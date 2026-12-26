@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mxfile host="app.diagrams.net" version="26.0.0" type="device">
+  <diagram id="follow" name="03 鼠标实时随动">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" value="鼠标实时随动：定时采样、分段追加、缓冲背压" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#263238;" vertex="1" parent="1">
+          <mxGeometry x="80" y="30" width="1100" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="3" value="鼠标、 鼠标绘图区域&#xA;目标输入" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="80" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="绘图定时器、&#xA;实时随动器" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="390" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="控制器会话&#xA;单线程通讯队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="700" y="100" width="220" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="PMAC 通讯驱动" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="1010" y="100" width="190" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="PMAC&#xA;旋转缓冲、 坐标系" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="100" width="230" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="鼠标采样默认 100 毫秒（可配置）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#2e7d32;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="190" y="210" as="sourcePoint" />
+            <mxPoint x="500" y="210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="9" value="随动调度 每 20 毫秒；规划 点速度时间插补、 一阶样条插补 轨迹段" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="500" y="275" as="sourcePoint" />
+            <mxPoint x="570" y="275" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="10" value="启动：查询 &amp;CS??；映射轴；配置旋转缓冲&#xA;打开旋转缓冲、 清空、 绝对模式" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#1565c0;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="500" y="340" as="sourcePoint" />
+            <mxPoint x="810" y="340" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="11" value="检查缓冲 PR；追加 点速度时间 TM、 一阶样条 TM 与点&#xA;首段后发送 &amp;CS R 启动" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="810" y="405" as="sourcePoint" />
+            <mxPoint x="1105" y="405" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="12" value="命令/应答；执行旋转缓冲段" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#ef6c00;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1105" y="470" as="sourcePoint" />
+            <mxPoint x="1405" y="470" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="13" value="周期反馈：位置/轴状态/坐标状态&#xA;更新画布与随动耗时" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=open;dashed=1;strokeColor=#757575;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="1405" y="535" as="sourcePoint" />
+            <mxPoint x="500" y="535" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="14" value="缓冲空间不足：保留该段；50 毫秒 后重试&#xA;连续 10 秒 无消化则停止并报错" style="shape=note;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="390" y="760" width="560" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="15" value="松开、 取消：关闭输入、坐标系中止、停止轴&#xA;仍需反馈确认实际停稳" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;strokeColor=#b85450;fontSize=13;" edge="1" parent="1">
+          <mxGeometry as="geometry">
+            <mxPoint x="190" y="600" as="sourcePoint" />
+            <mxPoint x="810" y="600" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="16" value="鼠标输入周期与 PMAC 段 TM 是两个独立时间量；通讯任务仍由同一 单线程通讯队列串行执行。" style="text;html=1;align=left;verticalAlign=middle;fontSize=15;fontColor=#37474f;" vertex="1" parent="1">
+          <mxGeometry x="390" y="640" width="900" height="50" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
