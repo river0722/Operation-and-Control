@@ -435,12 +435,13 @@ internal static class ModuleTests
         CanvasFollower live = new CanvasFollower(dense, delegate { return dense.Time; });
         live.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 100,
             new MotionPoint(0, 0), InterpolationMode.Spline);
-        for (int i = 1; i <= 400; i++)
+        live.BeginMouseSampling(new MotionPoint(0, 0));
+        for (int i = 1; i <= 40; i++)
         {
-            dense.Time = i * 10;
-            double angle = i * Math.PI / 400;
-            live.SubmitMm(new MotionPoint(2 * Math.Sin(angle), 2 * (1 - Math.Cos(angle))));
-            if (i % 2 == 0) { live.Pump(); dense.Flush(); }
+            double angle = i * Math.PI / 40;
+            live.UpdateMousePointerMm(new MotionPoint(2 * Math.Sin(angle), 2 * (1 - Math.Cos(angle))));
+            for (int tick = (i - 1) * 100 + 20; tick <= i * 100; tick += 20)
+            { dense.Time = tick; live.Pump(); dense.Flush(); }
         }
         for (int i = 0; i < 100 && live.PendingPointCount > 0; i++)
         { dense.Time += 20; live.Pump(); dense.Flush(); }
@@ -465,31 +466,36 @@ internal static class ModuleTests
 
         FollowSession varying = new FollowSession { Capacity = 20 };
         CanvasFollower changing = new CanvasFollower(varying, delegate { return varying.Time; });
-        changing.BeginTimedPath(1, 2, 15, 15, 0.0001M, 0.0001M, CanvasSettings.Default, 1, 100,
+        changing.BeginTimedPath(1, 2, 15, 15, 0.1M, 0.1M, CanvasSettings.Default, 1, 100,
             new MotionPoint(0, 0), InterpolationMode.Spline);
         double x = 0;
-        for (int i = 1; i <= 160; i++)
+        changing.BeginMouseSampling(new MotionPoint(0, 0));
+        for (int i = 1; i <= 16; i++)
         {
-            varying.Time = i * 10; x += i <= 80 ? 0.02 : 0.002;
-            changing.SubmitMm(new MotionPoint(x, 0));
-            if (i % 2 == 0) { changing.Pump(); varying.Flush(); }
+            varying.Time = i * 100; x += i <= 8 ? 0.2 : 0.02;
+            changing.UpdateMousePointerMm(new MotionPoint(x, 0));
+            for (int tick = (i - 1) * 100 + 20; tick <= i * 100; tick += 20)
+            { varying.Time = tick; changing.Pump(); varying.Flush(); }
         }
-        for (int i = 0; i < 600 && changing.PendingPointCount > 0; i++)
+        for (int i = 0; i < 100 && changing.PendingPointCount > 0; i++)
         { varying.Time += 20; changing.Pump(); varying.Flush(); }
         Check(changing.Active && changing.PendingPointCount == 0,
-            "A large drawing-speed decrease decelerates continuously within configured limits: " + changing.Error);
+            "Discrete per-segment speed changes drain without delaying segment periods: " + changing.Error);
+        Check(changing.FollowSpeedMmPerSecond < 0.21,
+            "The shorter sampled segments apply their lower arc-length-per-period speed");
         foreach (MotionSegment curve in varying.Curves)
         {
             double seconds = curve.DurationMs / 1000;
-            Check(TrajectoryMath.PeakAcceleration(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 1.000001,
-                "Continuous drawing-speed changes preserve the actual controller acceleration bound");
+            Check(TrajectoryMath.PeakVelocity(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 150.00001 &&
+                TrajectoryMath.PeakAcceleration(curve.Start.X, curve.End.X, curve.StartVelocity.X, curve.EndVelocity.X, seconds) <= 1000.0001,
+                "The actual controller spline remains inside configured axis velocity and acceleration bounds");
         }
         changing.Cancel(); varying.Flush();
     }
 
     private static void TimedMouseFollow()
     {
-        foreach (InterpolationMode mode in new InterpolationMode[] { InterpolationMode.PVT, InterpolationMode.Spline })
+        foreach (InterpolationMode mode in new InterpolationMode[] { InterpolationMode.PVT })
         {
             FollowSession fast = RunTimedLine(mode, 20), slow = RunTimedLine(mode, 40);
             double fastTime = 0, slowTime = 0;
@@ -545,6 +551,85 @@ internal static class ModuleTests
             Check(!follower.Active && follower.PendingPointCount == 0 && jitter.Targets.Count == sent && jitter.Aborts == 1,
                 mode + " cancellation clears sampled and unsampled input");
         }
+    }
+
+    private static void SplinePeriodicSampling()
+    {
+        FollowSession session = new FollowSession { Capacity = 20 };
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 0,
+            new MotionPoint(0, 0), InterpolationMode.Spline, 100);
+        follower.BeginMouseSampling(new MotionPoint(0, 0));
+        follower.UpdateMousePointerMm(new MotionPoint(0.5, 0));
+        session.Time = 99; follower.Pump(); session.Flush();
+        Check(session.Targets.Count == 0 && follower.PendingPointCount == 0,
+            "Spline does not submit movement before its first 100 ms input sample");
+        session.Time = 100; follower.Pump(); session.Flush();
+        Check(Math.Abs(follower.FollowSpeedMmPerSecond - 5) < 1e-8,
+            "Spline segment speed is its Hermite arc length divided by the configured period");
+        int firstSampleTargets = session.Targets.Count;
+        Check(firstSampleTargets == 1, "First periodic input sample begins streaming immediately");
+
+        follower.UpdateMousePointerMm(new MotionPoint(1.5, 0));
+        for (int time = 120; time <= 160; time += 20)
+        { session.Time = time; follower.Pump(); session.Flush(); }
+        session.Time = 199; follower.Pump(); session.Flush();
+        Check(session.Targets.Count == 5 && PathGeometry.Distance(session.Targets[4], new MotionPoint(0.5, 0)) < 1e-9,
+            "Latest cursor movement is held until the next configured sample deadline");
+        session.Time = 200; follower.Pump(); session.Flush();
+        Check(Math.Abs(follower.FollowSpeedMmPerSecond - 10) < 1e-8,
+            "A longer second curve causes the accepted per-segment speed step");
+        int beforePause = session.Targets.Count;
+        for (int time = 220; time <= 420; time += 20)
+        { session.Time = time; follower.Pump(); session.Flush(); }
+        Check(follower.Active && follower.PendingPointCount == 0 && session.Targets.Count > beforePause &&
+            PathGeometry.Distance(session.Targets[session.Targets.Count - 1], new MotionPoint(1.5, 0)) < 1e-9,
+            "Holding the mouse still drains the already sampled curve to its endpoint and waits");
+        int delivered = session.Targets.Count;
+        follower.Cancel(); session.Flush();
+        Check(!follower.Active && session.Aborts == 1 && session.Targets.Count == delivered,
+            "Release cancellation immediately aborts the remaining spline stream");
+
+        FollowSession custom = new FollowSession();
+        CanvasFollower slower = new CanvasFollower(custom, delegate { return custom.Time; });
+        slower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 0,
+            new MotionPoint(0, 0), InterpolationMode.Spline, 200);
+        slower.BeginMouseSampling(new MotionPoint(0, 0)); slower.UpdateMousePointerMm(new MotionPoint(0.5, 0));
+        custom.Time = 199; slower.Pump(); custom.Flush();
+        Check(slower.PendingPointCount == 0, "Configured 200 ms period gates its first curve");
+        custom.Time = 200; slower.Pump(); custom.Flush();
+        Check(Math.Abs(slower.FollowSpeedMmPerSecond - 2.5) < 1e-8,
+            "Changing the configured period changes per-curve speed without mouse-speed estimation");
+        slower.Cancel(); custom.Flush();
+
+        FollowSession aboveAxisSpeed = new FollowSession();
+        CanvasFollower unrestricted = new CanvasFollower(aboveAxisSpeed, delegate { return aboveAxisSpeed.Time; });
+        unrestricted.BeginTimedPath(1, 2, 0.001M, 0.001M, 25, 30, CanvasSettings.Default, 1, 0,
+            new MotionPoint(0, 0), InterpolationMode.Spline, 100);
+        unrestricted.BeginMouseSampling(new MotionPoint(0, 0)); unrestricted.UpdateMousePointerMm(new MotionPoint(0.5, 0));
+        aboveAxisSpeed.Time = 100; unrestricted.Pump(); aboveAxisSpeed.Flush();
+        Check(unrestricted.Active && unrestricted.Error == null && unrestricted.FollowSpeedMmPerSecond > 0.01 &&
+            aboveAxisSpeed.Targets.Count == 1,
+            "Spline no longer rejects a requested segment speed above the configured axis speed");
+        unrestricted.Cancel(); aboveAxisSpeed.Flush();
+    }
+
+    private static void FollowDistanceUsesInterpolatedPath()
+    {
+        FollowSession session = new FollowSession { Capacity = 20 };
+        CanvasFollower follower = new CanvasFollower(session, delegate { return session.Time; });
+        follower.BeginTimedPath(1, 2, 15, 15, 25, 30, CanvasSettings.Default, 1, 0,
+            new MotionPoint(0, 0), InterpolationMode.Spline, 100);
+        follower.BeginMouseSampling(new MotionPoint(0, 0));
+        follower.UpdateMousePointerMm(new MotionPoint(0.5, 0));
+        for (int time = 20; time <= 100; time += 20) { session.Time = time; follower.Pump(); session.Flush(); }
+        follower.UpdateMousePointerMm(new MotionPoint(0.5, 0.5));
+        for (int time = 120; time <= 200; time += 20) { session.Time = time; follower.Pump(); session.Flush(); }
+        for (int time = 220; time <= 500; time += 20) { session.Time = time; follower.Pump(); session.Flush(); }
+        follower.Cancel(); session.Flush();
+        FollowDistanceStatistics distance = follower.DistanceStatistics;
+        Check(distance.Samples == 3 && distance.Maximum > 0.000001 && distance.Mean > 0,
+            "Spline input samples are compared with the actual cubic interpolation path, not inserted as path vertices");
     }
 
     private static void ConstraintMath()
@@ -779,9 +864,12 @@ internal static class ModuleTests
             string profile = Path.Combine(directory, "profile.xml");
             DeviceConfiguration configuration = new DeviceConfiguration();
             configuration.Axis(1).MaximumAcceleration = 25;
+            configuration.MouseSamplePeriodMs = 200;
             DeviceConfigurationStore.Save(profile, configuration);
             Check(DeviceConfigurationStore.Load(profile).Axis(1).MaximumAcceleration == 25,
                 "Acceleration values above 12 survive profile save and load");
+            Check(DeviceConfigurationStore.Load(profile).MouseSamplePeriodMs == 200,
+                "Spline mouse sampling period survives profile save and load");
             ProgramFileStore.Save(file, "; 中文程序\r\n#1P", Encoding.GetEncoding(936));
             ProgramDocument document = ProgramFileStore.Read(file);
             Check(document.Text.Contains("中文程序") && document.Encoding.CodePage == 936, "Program files preserve GBK fallback");
@@ -905,11 +993,14 @@ internal static class ModuleTests
         Check(!follower.RecordFeedback(new MotionPoint(1, 0), 180),
             "A completed target is logged only once");
         follower.Cancel(); session.Flush();
+        FollowDistanceStatistics distance = follower.DistanceStatistics;
+        Check(distance.Samples == 2 && distance.HasData && distance.Maximum == 0 && distance.Variance == 0,
+            "Follow drawing samples report zero distance on a matching planned path");
     }
 
     private static int Main()
     {
-        try { Execution(); Cancellation(); Homing(); PlcHoming(); FeedbackAndManual(); Files(); PointToPointProfile(); FollowFlowControl(); GeometryFollowPlanning(); FollowTimingMeasurement(); TimedMouseFollow(); PvtJunctionContinuity(); CausalSplineMouseIntegration(); ContinuousSplineJunctions(); ConstraintMath(); DiagnosticErrors(); Console.WriteLine("PASS: " + checks + " module assertions; no UI or hardware accessed."); return 0; }
+        try { Execution(); Cancellation(); Homing(); PlcHoming(); FeedbackAndManual(); Files(); PointToPointProfile(); FollowFlowControl(); GeometryFollowPlanning(); FollowTimingMeasurement(); TimedMouseFollow(); SplinePeriodicSampling(); FollowDistanceUsesInterpolatedPath(); PvtJunctionContinuity(); CausalSplineMouseIntegration(); ContinuousSplineJunctions(); ConstraintMath(); DiagnosticErrors(); Console.WriteLine("PASS: " + checks + " module assertions; no UI or hardware accessed."); return 0; }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
 }

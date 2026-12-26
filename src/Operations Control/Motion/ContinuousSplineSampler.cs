@@ -4,8 +4,8 @@ using Operations_Control.Models;
 
 namespace Operations_Control.Motion
 {
-    // One distance/speed state and one B-spline history for the entire stroke.
-    // Segment boundaries are geometry nodes, never rest-to-rest motion blocks.
+    // Each received Hermite segment has its own constant arc-length speed.
+    // Segment boundaries intentionally accept a speed step; output stays on TM20.
     internal sealed class ContinuousSplineSampler
     {
         internal sealed class Sample
@@ -18,7 +18,7 @@ namespace Operations_Control.Motion
 
         private sealed class Node
         {
-            internal double Q, SpeedLimit, Acceleration, Backward, TimeMs, StartQ;
+            internal double Q, Speed, TimeMs, StartQ;
             internal int Sequence;
             internal MotionPoint Point;
             internal HermiteArcLengthTable Curve;
@@ -28,17 +28,16 @@ namespace Operations_Control.Motion
         private readonly List<Node> nodes = new List<Node>();
         private readonly UniformSplineStream history;
         private readonly CanvasSettings mapping;
-        private readonly double vx, vy, ax, ay;
-        private double distance, velocity, requestedSpeed;
+        private readonly double ax, ay;
+        private double distance;
         private int tail;
 
         internal ContinuousSplineSampler(MotionPoint initial, CanvasSettings mapping,
-            double vx, double vy, double ax, double ay)
+            double ax, double ay)
         {
-            this.mapping = mapping; this.vx = vx; this.vy = vy; this.ax = ax; this.ay = ay;
+            this.mapping = mapping; this.ax = ax; this.ay = ay;
             history = new UniformSplineStream(initial, Period * 1000);
-            nodes.Add(new Node { Point = initial, SpeedLimit = Double.MaxValue,
-                Acceleration = 0.4 * Math.Min(ax, ay) });
+            nodes.Add(new Node { Point = initial, Speed = 0 });
         }
 
         internal int PendingSegmentCount
@@ -55,10 +54,10 @@ namespace Operations_Control.Motion
         internal double OldestTimeMs
         { get { return nodes[Math.Min(Upper(distance), nodes.Count - 1)].TimeMs; } }
 
-        internal void SetRequestedSpeed(double speed) { requestedSpeed = speed; }
-
-        internal bool AddSegment(HermiteArcLengthTable curve, double timeMs, int sequence)
+        internal bool AddSegment(HermiteArcLengthTable curve, int periodMs, double timeMs, int sequence)
         {
+            double speed = curve.Length * 1000 / periodMs;
+            if (!PlanningOptions.Finite(speed) || speed <= 0) return false;
             List<double> parameters = new List<double>();
             for (int i = 0; i <= 32; i++) parameters.Add(i / 32.0);
             if (curve.Segment.StationaryParameter.HasValue) parameters.Add(curve.Segment.StationaryParameter.Value);
@@ -67,50 +66,22 @@ namespace Operations_Control.Motion
             List<Node> added = new List<Node>();
             foreach (double s in parameters)
             {
-                Node node = MakeNode(curve, s, start, timeMs, sequence);
+                Node node = MakeNode(curve, s, start, timeMs, sequence, speed);
                 if (!mapping.Contains(node.Point)) return false;
                 if (added.Count == 0 || node.Q - added[added.Count - 1].Q > 1e-12) added.Add(node);
-                else
-                {
-                    Node duplicate = added[added.Count - 1];
-                    duplicate.SpeedLimit = Math.Min(duplicate.SpeedLimit, node.SpeedLimit);
-                    duplicate.Acceleration = Math.Min(duplicate.Acceleration, node.Acceleration);
-                }
             }
             Node junction = nodes[nodes.Count - 1];
-            junction.SpeedLimit = Math.Min(junction.SpeedLimit, added[0].SpeedLimit);
-            junction.Acceleration = Math.Min(junction.Acceleration, added[0].Acceleration);
             if (nodes.Count == 1) junction.TimeMs = timeMs;
             for (int i = 1; i < added.Count; i++) nodes.Add(added[i]);
             return true;
         }
 
-        private Node MakeNode(HermiteArcLengthTable table, double s, double start, double time, int sequence)
+        private Node MakeNode(HermiteArcLengthTable table, double s, double start, double time, int sequence, double speed)
         {
-            CausalHermiteSegment curve = table.Segment;
-            MotionPoint d = curve.DerivativeS(s), dd = curve.SecondDerivativeS(s);
-            double norm = Math.Sqrt(d.X * d.X + d.Y * d.Y);
-            Node node = new Node { Q = start + table.LengthAtParameter(s), Point = curve.At(s),
-                Curve = table, StartQ = start, TimeMs = time, Sequence = sequence };
-            if (norm <= curve.H * 1e-10)
-            { node.SpeedLimit = 0; node.Acceleration = 0.4 * Math.Min(ax, ay); return node; }
-            double tx = d.X / norm, ty = d.Y / norm, projection = tx * dd.X + ty * dd.Y;
-            double kx = (dd.X - tx * projection) / (norm * norm);
-            double ky = (dd.Y - ty * projection) / (norm * norm);
-            node.Acceleration = 0.4 * Math.Min(AxisLimit(ax, tx), AxisLimit(ay, ty));
-            node.SpeedLimit = 0.95 * Math.Min(AxisLimit(vx, tx), AxisLimit(vy, ty));
-            node.SpeedLimit = Math.Min(node.SpeedLimit,
-                Math.Sqrt(0.4 * Math.Min(AxisLimit(ax, kx), AxisLimit(ay, ky))));
-            // A geometric sampling budget, independent of the number/length of
-            // mouse segments. Dense input must not impose a minimum time per point.
-            double curvature = Math.Sqrt(kx * kx + ky * ky);
-            if (curvature > 1e-14)
-                node.SpeedLimit = Math.Min(node.SpeedLimit, Math.Sqrt(8 * 0.002 / curvature) / Period);
+            Node node = new Node { Q = start + table.LengthAtParameter(s), Point = table.Segment.At(s),
+                Curve = table, StartQ = start, TimeMs = time, Sequence = sequence, Speed = speed };
             return node;
         }
-
-        private static double AxisLimit(double limit, double component)
-        { return Math.Abs(component) < 1e-14 ? Double.MaxValue : limit / Math.Abs(component); }
 
         private int Upper(double q)
         {
@@ -135,60 +106,35 @@ namespace Operations_Control.Motion
                 return Validate(new Sample { Point = end.Point, Distance = distance,
                     Tail = tail - 1, Sequence = end.Sequence, Final = tail == 1 });
             }
-            if (requestedSpeed <= 0) return null;
-            // Backward braking profile uses only curves already received. A new
-            // point extends the horizon; it never revises Hermite geometry.
-            double commandDeceleration = nodes[index - 1].Acceleration;
-            for (int i = index; i < nodes.Count; i++) commandDeceleration = Math.Min(commandDeceleration, nodes[i].Acceleration);
-            for (int i = index; i < nodes.Count; i++)
-            {
-                double braking = Math.Sqrt(Math.Max(0, velocity * velocity -
-                    2 * commandDeceleration * (nodes[i].Q - distance)));
-                nodes[i].Backward = Math.Min(nodes[i].SpeedLimit, Math.Max(requestedSpeed, braking));
-            }
-            nodes[nodes.Count - 1].Backward = 0;
-            for (int i = nodes.Count - 2; i >= index; i--)
-            {
-                double a = Math.Min(nodes[i].Acceleration, nodes[i + 1].Acceleration);
-                nodes[i].Backward = Math.Min(nodes[i].Backward,
-                    Math.Sqrt(nodes[i + 1].Backward * nodes[i + 1].Backward + 2 * a * (nodes[i + 1].Q - nodes[i].Q)));
-            }
-            double q = distance, v = velocity, remaining = Period;
+            double q = distance, speed = 0, remaining = Period;
             MotionPoint point = nodes[index - 1].Point;
             int sequence = nodes[index].Sequence;
             while (remaining > 1e-12 && index < nodes.Count)
             {
-                Node next = nodes[index], previous = nodes[index - 1];
-                double ds = next.Q - q, a = Math.Min(previous.Acceleration, next.Acceleration);
-                // Integration can finish within roundoff of a node. Snap the
-                // negligible remainder before dividing by distance for braking.
+                Node next = nodes[index];
+                double ds = next.Q - q;
                 if (ds <= 1e-10)
                 {
-                    q = next.Q; v = Math.Min(v, next.Backward); point = next.Point;
+                    q = next.Q; point = next.Point;
                     sequence = next.Sequence; index++; continue;
                 }
-                double endSpeed = Math.Min(next.Backward, Math.Sqrt(v * v + 2 * a * ds));
-                double acceleration = (endSpeed * endSpeed - v * v) / (2 * ds);
-                if (Math.Abs(acceleration) > a * 1.00001)
-                    throw new InvalidOperationException("连续样条的已知轨迹不足以满足制动约束。");
-                if (v + endSpeed <= 1e-14)
-                    throw new InvalidOperationException("连续样条的速度规划无法通过当前曲线。");
-                double duration = 2 * ds / (v + endSpeed);
+                speed = next.Speed;
+                if (speed <= 0) throw new InvalidOperationException("Hermite 曲线段的规划速度无效。");
+                double duration = ds / speed;
                 sequence = next.Sequence;
                 if (duration > remaining)
                 {
-                    q += v * remaining + 0.5 * acceleration * remaining * remaining;
-                    v = Math.Max(0, v + acceleration * remaining);
+                    q += speed * remaining;
                     point = next.Curve.AtLength(q - next.StartQ); remaining = 0;
                 }
                 else
                 {
-                    q = next.Q; v = endSpeed; point = next.Point;
+                    q = next.Q; point = next.Point;
                     remaining -= duration; index++;
                 }
             }
             bool atEnd = index == nodes.Count;
-            return Validate(new Sample { Point = point, Distance = q, Speed = atEnd ? 0 : v,
+            return Validate(new Sample { Point = point, Distance = q, Speed = atEnd ? 0 : speed,
                 Tail = atEnd ? 2 : 0, Sequence = sequence });
         }
 
@@ -196,23 +142,21 @@ namespace Operations_Control.Motion
         {
             if (!mapping.Contains(sample.Point)) throw new InvalidOperationException("Hermite 平滑轨迹超出坐标范围，已停止。");
             MotionSegment s = history.Preview(sample.Point);
-            double px = TrajectoryMath.PeakVelocity(s.Start.X, s.End.X, s.StartVelocity.X, s.EndVelocity.X, Period);
-            double py = TrajectoryMath.PeakVelocity(s.Start.Y, s.End.Y, s.StartVelocity.Y, s.EndVelocity.Y, Period);
             double pax = TrajectoryMath.PeakAcceleration(s.Start.X, s.End.X, s.StartVelocity.X, s.EndVelocity.X, Period);
             double pay = TrajectoryMath.PeakAcceleration(s.Start.Y, s.End.Y, s.StartVelocity.Y, s.EndVelocity.Y, Period);
-            if (px > vx * (1 + 1e-9) || py > vy * (1 + 1e-9) || pax > ax * (1 + 1e-9) || pay > ay * (1 + 1e-9))
-                throw new InvalidOperationException("连续样条插补超过轴速度或加速度限制，已停止。vx=" + px + "/" + vx +
-                    ", vy=" + py + "/" + vy + ", ax=" + pax + "/" + ax + ", ay=" + pay + "/" + ay +
+            if (pax > ax * (1 + 1e-9) || pay > ay * (1 + 1e-9))
+                throw new InvalidOperationException("连续样条插补超过轴加速度限制，已停止。ax=" + pax + "/" + ax + ", ay=" + pay + "/" + ay +
                     ", v=" + sample.Speed + ", q=" + sample.Distance);
             return sample;
         }
 
-        internal void Commit(Sample sample)
+        internal MotionSegment Commit(Sample sample)
         {
-            history.Append(sample.Point);
-            distance = sample.Distance; velocity = sample.Speed; tail = sample.Tail;
+            MotionSegment segment = history.Append(sample.Point);
+            distance = sample.Distance; tail = sample.Tail;
             int remove = Math.Min(nodes.Count - 1, Upper(distance) - 1);
             if (remove > 0) nodes.RemoveRange(0, remove);
+            return segment;
         }
     }
 }

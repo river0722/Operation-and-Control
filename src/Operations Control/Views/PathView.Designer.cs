@@ -11,12 +11,11 @@ namespace Operations_Control.Views
         private FlowLayoutPanel actions, planning, geometry, deviceActions, advanced, transforms;
         private TabControl tabs;
         private TabPage drawingTab, programTab, analysisTab, deviceTab;
-        private Label feedbackLabel, deviceLabel, curveTolerance, followTimingLabel;
-        private PictureBox teamLogo;
+        private Label feedbackLabel, deviceLabel, curveTolerance, followTimingLabel, followDistanceLabel;
         private Button importButton, clearButton, clearActualButton, undoButton, shapeButton, transformButton, planButton, runButton, saveProgramButton, analyzeButton, exportButton;
         private Button enableButton, disableButton, homeButton;
         private ComboBox shape, interpolation, homeTarget;
-        private NumericUpDown centerX, centerY, radius, endX, endY, startAngle, sweepAngle, scale, offsetX, offsetY, speed, acceleration, spacing, coordinate, programNumber, lag, plcNumber, homeTimeout, unitlessScale;
+        private NumericUpDown centerX, centerY, radius, endX, endY, startAngle, sweepAngle, scale, offsetX, offsetY, speed, acceleration, spacing, followSamplePeriod, coordinate, programNumber, lag, plcNumber, homeTimeout, unitlessScale;
         private CheckBox hardwareConfirmed, continuousPvt;
         private MotionCanvas drawingCanvas, actualCanvas;
         private TextBox programText, analysisText;
@@ -81,7 +80,7 @@ namespace Operations_Control.Views
             components = new System.ComponentModel.Container();
             root = new TableLayoutPanel(); actions = new FlowLayoutPanel(); planning = new FlowLayoutPanel(); geometry = new FlowLayoutPanel();
             tabs = new TabControl(); drawingTab = new TabPage("绘图与运行"); programTab = new TabPage("程序"); analysisTab = new TabPage("分析"); deviceTab = new TabPage("设置");
-            feedbackLabel = new Label { Visible = false }; deviceLabel = new Label(); followTimingLabel = new Label(); previewLayout = new TableLayoutPanel();
+            feedbackLabel = new Label { Visible = false }; deviceLabel = new Label(); followTimingLabel = new Label(); followDistanceLabel = new Label(); previewLayout = new TableLayoutPanel();
             importButton = ActionButton("导入 DXF"); clearButton = ActionButton("清空绘图"); undoButton = ActionButton("撤销"); shapeButton = ActionButton("添加"); transformButton = ActionButton("应用变换");
             clearActualButton = ActionButton("清空轨迹");
             planButton = ActionButton("生成规划"); runButton = ActionButton("运行"); saveProgramButton = ActionButton("保存程序"); analyzeButton = ActionButton("分析"); exportButton = ActionButton("导出数据");
@@ -93,6 +92,7 @@ namespace Operations_Control.Views
             endX = Number(-1000000, 1000000, 5, 3); endY = Number(-1000000, 1000000, 5, 3); startAngle = Number(-360, 360, 0, 1); sweepAngle = Number(-360, 360, 90, 1);
             scale = Number(0.0001M, 10000, 1, 4); offsetX = Number(-1000000, 1000000, 0, 3); offsetY = Number(-1000000, 1000000, 0, 3); unitlessScale = Number(0.001M, 1000000, 1, 3);
             speed = Number(0.001M, 1000, 5, 3); acceleration = Number(0.001M, 100000, 20, 3); spacing = Number(0.001M, 100, 0.5M, 3);
+            followSamplePeriod = Number(20, 2000, 100, 0); followSamplePeriod.Increment = 20;
             curveTolerance = new Label { Text = "0.01", AutoSize = false, Width = 108, Height = 28, TextAlign = System.Drawing.ContentAlignment.MiddleLeft, Margin = new Padding(3) };
             coordinate = Number(1, 16, 1, 0); programNumber = Number(1, 32767, 20, 0); lag = Number(0, 2000, 80, 0); plcNumber = Number(-1, 31, -1, 0); homeTimeout = Number(1, 600, 60, 0);
             hardwareConfirmed = new CheckBox { Text = "实机配置已确认", AutoSize = true, Margin = new Padding(6, 6, 3, 3) };
@@ -110,11 +110,8 @@ namespace Operations_Control.Views
             actions.Dock = DockStyle.Fill; actions.WrapContents = false;
             actions.Controls.AddRange(new Control[] { importButton, undoButton, clearButton, clearActualButton });
             planning.Dock = DockStyle.Fill; planning.WrapContents = true;
-            Field(planning, "插补", interpolation); Field(planning, "目标速度 mm/s", speed); Field(planning, "弦误差 mm", curveTolerance); Field(planning, "间距 mm", spacing);
+            Field(planning, "插补", interpolation); Field(planning, "目标速度 mm/s", speed); Field(planning, "随动采样 ms", followSamplePeriod); Field(planning, "弦误差 mm", curveTolerance); Field(planning, "间距 mm", spacing);
             planning.Controls.AddRange(new Control[] { continuousPvt, planButton, runButton });
-            teamLogo = new PictureBox { Name = "teamLogo", Image = Properties.Resources.TeamLogoBackground, Dock = DockStyle.Fill,
-                SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent, Margin = new Padding(8, 4, 12, 4), Padding = new Padding(6, 4, 6, 4),
-                TabStop = false, AccessibleName = "团队标识" };
             tabs.Dock = DockStyle.Fill; tabs.TabPages.AddRange(new TabPage[] { drawingTab, programTab, analysisTab, deviceTab });
             TableLayoutPanel drawingLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4) };
             drawingLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -123,16 +120,21 @@ namespace Operations_Control.Views
             drawingLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             drawingLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             drawingLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            TableLayoutPanel drawingTools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
+            TableLayoutPanel drawingTools = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
             drawingTools.ColumnStyles.Clear();
             drawingTools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 500));
             drawingTools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            drawingTools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-            drawingTools.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            drawingTools.RowCount = 2; drawingTools.RowStyles.Add(new RowStyle(SizeType.Absolute, 22)); drawingTools.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
             followTimingLabel.AutoEllipsis = true; followTimingLabel.Dock = DockStyle.Fill;
-            followTimingLabel.Margin = new Padding(8, 3, 8, 3); followTimingLabel.TextAlign = ContentAlignment.MiddleLeft;
+            followTimingLabel.Margin = new Padding(8, 3, 8, 1); followTimingLabel.TextAlign = ContentAlignment.MiddleLeft;
+            followTimingLabel.Font = new Font("Microsoft YaHei UI", 9F);
             followTimingLabel.Text = "随动延时：未启用"; followTimingLabel.ForeColor = UiTheme.Muted;
-            drawingTools.Controls.Add(actions, 0, 0); drawingTools.Controls.Add(followTimingLabel, 1, 0); drawingTools.Controls.Add(teamLogo, 2, 0);
+            followDistanceLabel.AutoEllipsis = true; followDistanceLabel.Dock = DockStyle.Fill;
+            followDistanceLabel.Margin = new Padding(8, 1, 8, 3); followDistanceLabel.TextAlign = ContentAlignment.MiddleLeft;
+            followDistanceLabel.Font = new Font("Microsoft YaHei UI", 9F);
+            followDistanceLabel.Text = "随动规划距离：暂无数据"; followDistanceLabel.ForeColor = UiTheme.Muted;
+            drawingTools.Controls.Add(actions, 0, 0); drawingTools.SetRowSpan(actions, 2);
+            drawingTools.Controls.Add(followTimingLabel, 1, 0); drawingTools.Controls.Add(followDistanceLabel, 1, 1);
             geometry.Dock = DockStyle.Fill;
             Field(geometry, "图形", shape); Field(geometry, "X mm", centerX); Field(geometry, "Y mm", centerY); Field(geometry, "半径 mm", radius);
             Field(geometry, "终点 X", endX); Field(geometry, "Y", endY); Field(geometry, "起角°", startAngle); Field(geometry, "扫角°", sweepAngle); geometry.Controls.Add(shapeButton);

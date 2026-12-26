@@ -253,12 +253,17 @@ namespace Operations_Control
             canvases.DrawingCanvas.StrokeStarted += BeginDrawing;
             canvases.DrawingCanvas.PointDrawn += delegate(object sender, DrawPointEventArgs e)
             {
-                if (follower.Active) follower.SubmitMm(e.Point);
+                if (!follower.Active) return;
+                if (pathView.FollowInterpolation == InterpolationMode.Spline) follower.UpdateMousePointerMm(e.Point);
+                else follower.SubmitMm(e.Point);
             };
             canvases.DrawingCanvas.StrokeEnded += delegate
             {
                 bool active = follower.Active;
-                follower.Cancel(); if (active) manual.Stop(new int[] { motion.XAxis, motion.YAxis }); UpdateState();
+                follower.Cancel();
+                pathView.ShowFollowTiming(follower.Timing, false);
+                pathView.ShowFollowDistance(follower.DistanceStatistics, false, follower.FollowInputSampleCount);
+                if (active) manual.Stop(new int[] { motion.XAxis, motion.YAxis }); UpdateState();
             };
             canvases.Follow.CheckedChanged += delegate
             {
@@ -450,18 +455,29 @@ namespace Operations_Control
                 canvases.Follow.Checked = false;
                 Report("鼠标随动只能从启用时锁定的当前下位机位置开始。请取消后重新定位并启用随动。", true); return;
             }
+            InterpolationMode followMode = pathView.FollowInterpolation;
             follower.BeginTimedPath(motion.XAxis, motion.YAxis, configuration.Axis(motion.XAxis).MaximumSpeed, configuration.Axis(motion.YAxis).MaximumSpeed,
                 configuration.Axis(motion.XAxis).MaximumAcceleration, configuration.Axis(motion.YAxis).MaximumAcceleration,
-                canvases.Settings, pathView.CoordinateSystem, CanvasFollower.DefaultDelayMs,
-                new MotionPoint(followAnchor.X, followAnchor.Y), pathView.FollowInterpolation);
+                canvases.Settings, pathView.CoordinateSystem, followMode == InterpolationMode.Spline ? 0 : CanvasFollower.DefaultDelayMs,
+                new MotionPoint(followAnchor.X, followAnchor.Y), followMode, pathView.FollowSamplePeriodMs);
+            if (followMode == InterpolationMode.Spline) follower.BeginMouseSampling(canvases.DrawingCanvas.PointerPoint);
             pathView.ShowFollowTiming(follower.Timing, true);
-            Report((connection.IsSimulation ? "模拟" : "实机") + " 轨迹随动：按顺序复刻绘图路径，运动时间由几何规划决定，不计算鼠标速度，松开停止。", false);
+            pathView.ShowFollowDistance(follower.DistanceStatistics, true, follower.FollowInputSampleCount);
+            Report(followMode == InterpolationMode.Spline ?
+                "Spline 随动已启动：按 " + pathView.FollowSamplePeriodMs + " ms 采样；每段按曲线长度 / 周期匀速运行，段间允许速度跳变，松开立即停止。" :
+                (connection.IsSimulation ? "模拟" : "实机") + " PVT 随动已启动，按画速跟随；松开立即停止。", false);
             UpdateState();
         }
 
         private void CancelDrawing()
         {
-            canvases.DrawingCanvas.EndStroke(); follower.Cancel(); UpdateState();
+            canvases.DrawingCanvas.EndStroke(); follower.Cancel();
+            if (pathView != null)
+            {
+                pathView.ShowFollowTiming(follower.Timing, false);
+                pathView.ShowFollowDistance(follower.DistanceStatistics, false, follower.FollowInputSampleCount);
+            }
+            UpdateState();
         }
 
         private void PumpDrawing(object sender, EventArgs e)
@@ -469,9 +485,13 @@ namespace Operations_Control
             if (shuttingDown) return;
             follower.Pump();
             if (pathView != null) pathView.ShowFollowTiming(follower.Timing, follower.Active);
+            if (pathView != null) pathView.ShowFollowDistance(follower.DistanceStatistics, follower.Active, follower.FollowInputSampleCount);
             if (follower.Active)
             {
-                feedback.Text = pathView.FollowInterpolation + " 随动 · 鼠标估算 " + follower.MouseSpeedMmPerSecond.ToString("0.#") +
+                feedback.Text = pathView.FollowInterpolation == InterpolationMode.Spline ?
+                    "Spline 随动 · 采样 " + pathView.FollowSamplePeriodMs + " ms · 段速 " + follower.FollowSpeedMmPerSecond.ToString("0.#") +
+                    " mm/s · 待发送 " + follower.PendingPointCount + " 段 · " + (follower.WaitingForBuffer ? "缓冲等待" : "段间允许速度跳变") + " · 松开停止" :
+                    pathView.FollowInterpolation + " 随动 · 鼠标速度 " + follower.MouseSpeedMmPerSecond.ToString("0.#") +
                     " · 规划参考 " + follower.FollowSpeedMmPerSecond.ToString("0.#") + " mm/s · 待发送 " + follower.PendingPointCount +
                     " 点 · " + (follower.WaitingForBuffer ? "缓冲等待" : follower.SpeedLimited ? "轨迹约束，已减速" : "按画速跟随") + " · 松开停止";
                 feedback.ForeColor = follower.WaitingForBuffer || follower.SpeedLimited ? UiTheme.Warning : UiTheme.Primary;

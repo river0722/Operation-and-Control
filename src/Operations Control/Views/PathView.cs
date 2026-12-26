@@ -54,33 +54,58 @@ namespace Operations_Control.Views
         public TrajectoryRun CurrentRun { get { return run; } }
         public DrawingPath CurrentDrawing { get { return drawing.Copy(); } }
         public int CoordinateSystem { get { return (int)coordinate.Value; } }
+        public int FollowSamplePeriodMs { get { return (int)followSamplePeriod.Value; } }
         private InterpolationMode SelectedInterpolation { get { return (InterpolationMode)Math.Max(0, interpolation.SelectedIndex); } }
         public InterpolationMode FollowInterpolation { get { return interpolation.SelectedIndex == 1 ? InterpolationMode.Spline : InterpolationMode.PVT; } }
 
         public void ShowFollowTiming(FollowTiming timing, bool active)
         {
             if (followTimingLabel == null) return;
-            if (!active)
-            {
-                followTimingLabel.Text = "随动延时：未启用";
-                followTimingLabel.ForeColor = UiTheme.Muted;
-                return;
-            }
             if (timing == null || !timing.HasTarget)
             {
-                followTimingLabel.Text = "随动延时：等待鼠标目标";
-                followTimingLabel.ForeColor = UiTheme.Primary;
+                followTimingLabel.Text = active ? "随动延时：等待鼠标目标" : "随动延时：未启用";
+                followTimingLabel.ForeColor = active ? UiTheme.Primary : UiTheme.Muted;
                 return;
             }
-            followTimingLabel.Text = "随动延时  鼠标→发送 " + Milliseconds(timing.MouseToHostMs) +
-                "  发送→接受 " + Milliseconds(timing.HostToControllerMs) +
-                "  接受→到位 " + Milliseconds(timing.ControllerToArrivalMs) +
-                "  总计 " + Milliseconds(timing.TotalMs);
-            followTimingLabel.ForeColor = timing.ArrivedAtMs.HasValue ? UiTheme.Success : UiTheme.Primary;
+            followTimingLabel.Text = "随动延时  总计 " + Milliseconds(timing.TotalMs) +
+                "（鼠标→发送 " + DelayValue(timing.MouseToHostMs) +
+                " / 发送→接受 " + DelayValue(timing.HostToControllerMs) +
+                " / 到位 " + DelayValue(timing.ControllerToArrivalMs) + " ms）";
+            followTimingLabel.ForeColor = timing.ArrivedAtMs.HasValue ? UiTheme.Success : active ? UiTheme.Primary : UiTheme.Muted;
+        }
+
+        public void ShowFollowDistance(FollowDistanceStatistics statistics, bool active, int sampleCount)
+        {
+            if (followDistanceLabel == null) return;
+            if (active)
+            {
+                followDistanceLabel.Text = "随动规划距离：采样中（" + sampleCount + " 点）";
+                followDistanceLabel.ForeColor = UiTheme.Primary;
+                return;
+            }
+            if (statistics == null || !statistics.HasData)
+            {
+                followDistanceLabel.Text = "随动规划距离：暂无数据";
+                followDistanceLabel.ForeColor = UiTheme.Muted;
+                return;
+            }
+            followDistanceLabel.Text = "随动采样点→规划轨迹  均值 " + Millimeters(statistics.Mean) +
+                " / 方差 " + SquareMillimeters(statistics.Variance) +
+                " / 最大值 " + Millimeters(statistics.Maximum) + "（" + statistics.Samples + "点）";
+            followDistanceLabel.ForeColor = UiTheme.Success;
         }
 
         private static string Milliseconds(double? value)
         { return value.HasValue ? value.Value.ToString("0.0", CultureInfo.InvariantCulture) + " ms" : "—"; }
+
+        private static string DelayValue(double? value)
+        { return value.HasValue ? value.Value.ToString("0.0", CultureInfo.InvariantCulture) : "—"; }
+
+        private static string Millimeters(double value)
+        { return value.ToString("0.##############", CultureInfo.InvariantCulture) + " mm"; }
+
+        private static string SquareMillimeters(double value)
+        { return value.ToString("0.##############", CultureInfo.InvariantCulture) + " mm²"; }
 
         public PathView() { InitializeComponent(); }
         public PathView(IControllerSession controller, bool simulated, CanvasSettings settings, bool mappingReady, int x, int y, CanvasView canvases)
@@ -98,7 +123,8 @@ namespace Operations_Control.Views
             InitializeComponent();
             drawingCanvas.Settings = actualCanvas.Settings = mapping;
             ToolTip followSpeedHint = new ToolTip(components);
-            followSpeedHint.SetToolTip(speed, "此速度用于生成完整路径规划。鼠标随动根据画速自动计算，并受每轴配置速度上限约束。");
+            followSpeedHint.SetToolTip(speed, "此速度用于生成完整路径规划。Spline 鼠标随动按每段曲线长度和采样周期确定速度。");
+            followSpeedHint.SetToolTip(followSamplePeriod, "Spline 鼠标随动的输入取点周期；每段曲线按弧长 / 周期计算匀速目标。");
             followSpeedHint.SetToolTip(interpolation, "直线插补按线段运行；圆弧插补识别同圆采样点，其余部分按直线运行。这两种模式下，鼠标随动使用 PVT。");
             hardwareConfirmed.Enabled = !simulation; lag.Enabled = simulation;
             drawing = drawingCanvas.GetPath();
@@ -119,7 +145,8 @@ namespace Operations_Control.Views
             disableButton.Click += delegate { EnableAxes(false); };
             homeButton.Click += delegate { StartHoming(); };
             foreach (NumericUpDown input in new NumericUpDown[] { speed, spacing, coordinate, programNumber, unitlessScale, lag }) input.ValueChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
-            interpolation.SelectedIndexChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
+            followSamplePeriod.ValueChanged += delegate { if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
+            interpolation.SelectedIndexChanged += delegate { InvalidatePlan(); UpdateButtons(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
             continuousPvt.CheckedChanged += delegate { InvalidatePlan(); if (PlanningSettingsChanged != null) PlanningSettingsChanged(this, EventArgs.Empty); };
             hardwareConfirmed.CheckedChanged += delegate { UpdateButtons(); };
             drawingCanvas.StrokeStarted += delegate { currentStroke = new List<MotionPoint>(); drawing.Strokes.Add(currentStroke); InvalidatePlan(); };
@@ -185,6 +212,7 @@ namespace Operations_Control.Views
             if (saved == null) return;
             interpolation.SelectedIndex = (int)saved.Interpolation;
             speed.Value = (decimal)saved.Speed; acceleration.Value = (decimal)saved.Acceleration; spacing.Value = (decimal)saved.Spacing;
+            followSamplePeriod.Value = saved.MouseSamplePeriodMs;
             coordinate.Value = saved.CoordinateSystem; programNumber.Value = saved.ProgramNumber;
             unitlessScale.Value = (decimal)saved.DxfScale; lag.Value = (decimal)saved.SimulatorLagMs;
             InvalidatePlan();
@@ -194,6 +222,7 @@ namespace Operations_Control.Views
             if (target == null) return;
             target.Interpolation = SelectedInterpolation;
             target.Speed = (double)speed.Value; target.Acceleration = (double)acceleration.Value; target.Spacing = (double)spacing.Value;
+            target.MouseSamplePeriodMs = FollowSamplePeriodMs;
             target.CoordinateSystem = (int)coordinate.Value; target.ProgramNumber = (int)programNumber.Value;
             target.DxfScale = (double)unitlessScale.Value; target.SimulatorLagMs = (double)lag.Value;
         }
@@ -226,6 +255,8 @@ namespace Operations_Control.Views
             importButton.Enabled = clearButton.Enabled = clearActualButton.Enabled = undoButton.Enabled = shapeButton.Enabled = transformButton.Enabled = !locked;
             geometry.Enabled = planning.Enabled = advanced.Enabled = transforms.Enabled = !locked;
             continuousPvt.Enabled = !locked && SelectedInterpolation == InterpolationMode.PVT;
+            followSamplePeriod.Parent.Visible = SelectedInterpolation == InterpolationMode.Spline;
+            followSamplePeriod.Enabled = !locked && SelectedInterpolation == InterpolationMode.Spline;
             hardwareConfirmed.Enabled = !locked && !simulation;
             lag.Enabled = !locked && simulation;
             drawingCanvas.DrawingEnabled = drawingCanvas.Enabled = !IsBusy && (!externalBusy || following);

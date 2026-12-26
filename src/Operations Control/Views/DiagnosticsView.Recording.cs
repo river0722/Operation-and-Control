@@ -167,7 +167,7 @@ namespace Operations_Control.Views
             positionTrend.Invalidate(); velocityTrend.Invalidate(); trend.Invalidate();
             summary.Text = "历史回顾：电机 " + selected + "（实时监控与录制继续运行）\r\n" +
                 "来源：" + (history.Source == "simulation" ? "模拟数据" : "实机通信采样") + "；开始时间：" + history.StartedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") +
-                "\r\n当前时间段 " + reviewStart.Value + "～" + reviewEnd.Value + " s；该轴 " + count + " 个样本\r\n位置 ct；速度 ct/s（按原始时间戳差分估算）";
+                "\r\n当前时间段 " + reviewStart.Value + "～" + reviewEnd.Value + " s；该轴 " + count + " 个样本\r\n位置 ct；速度 ct/s（按原始时间戳差分）";
             recordingStatus.Text = "回顾文件：" + historyPath + (recorder.Active ? "（后台仍在录制实时数据）" : "");
             RequestHistoryAnalysis(); UpdateRecordingButtons();
         }
@@ -197,7 +197,7 @@ namespace Operations_Control.Views
                     using (Bitmap chart = plot.RenderImage(1440, 300)) graphics.DrawImageUnscaled(chart, 0, top);
                     top += 300;
                 }
-                graphics.DrawString("指令位置 = 实际位置 + 跟随误差（估算）。速度按相邻通信样本差分估算；非控制器内部同步采集。", exportFont, Brushes.Black, 16, 1040 + analysisHeight);
+                graphics.DrawString("指令位置 = 实际位置 + 跟随误差。速度按相邻通信样本时间差计算；非控制器内部同步采集。", exportFont, Brushes.Black, 16, 1040 + analysisHeight);
                 image.Save(path, ImageFormat.Png);
             }
         }

@@ -7,6 +7,13 @@ using Operations_Control.Motion;
 
 namespace Operations_Control.Application
 {
+    public sealed class FollowDistanceStatistics
+    {
+        public int Samples;
+        public double Mean, Variance, Maximum;
+        public bool HasData { get { return Samples > 0; } }
+    }
+
     public sealed class CanvasFollower
     {
         public const double DefaultDelayMs = 100;
@@ -34,8 +41,12 @@ namespace Operations_Control.Application
         private readonly Queue<PendingPoint> points = new Queue<PendingPoint>();
         private readonly Queue<PendingPoint> samplePoints = new Queue<PendingPoint>();
         private readonly FollowTiming timing = new FollowTiming();
+        private readonly List<MotionPoint> followInputPoints = new List<MotionPoint>();
+        private readonly List<MotionPoint> followPlanPoints = new List<MotionPoint>();
+        private FollowDistanceStatistics followDistance = new FollowDistanceStatistics();
         private readonly CausalHermiteSpline mouseSpline = new CausalHermiteSpline(0.0001);
         private ContinuousSplineSampler continuousSpline;
+        private MotionPoint latestMousePoint;
         private readonly object timingLock = new object();
         private int inputSequence;
         private int generation, xMotor, yMotor, coordinateSystem, stepsRemaining, sourceSteps;
@@ -48,7 +59,9 @@ namespace Operations_Control.Application
         private MotionPoint latestFallback, lastPoint, lastSubmitted, lastFilteredPoint, lastSampledPoint, lastVelocity, sourceStep;
         private bool hasSubmitted;
         private bool timedInput;
-        private double sampleAt, sampleDistance, lastInputAt;
+        private bool hasLatestMousePoint;
+        private int mouseSamplePeriodMs = (int)MouseSampleMs;
+        private double sampleAt, sampleDistance, lastInputAt, nextMouseSampleAt;
         private CanvasSettings mapping;
         private PendingPoint source, lookahead;
         private MotionSegment sourceCurve;
@@ -64,6 +77,8 @@ namespace Operations_Control.Application
         public double SmoothedMouseSpeedMmPerSecond { get; private set; }
         public bool SpeedLimited { get; private set; }
         public FollowTiming Timing { get { lock (timingLock) { return timing.Copy(); } } }
+        public FollowDistanceStatistics DistanceStatistics { get { return followDistance; } }
+        public int FollowInputSampleCount { get { return followInputPoints.Count; } }
 
         public CanvasFollower(IControllerSession session) : this(session, delegate { return MonotonicClock.NowMs; }) { }
         public CanvasFollower(IControllerSession session, Func<double> now) { this.session = session; this.now = now; }
@@ -98,14 +113,37 @@ namespace Operations_Control.Application
             decimal maximumXCountsPerMsSquared, decimal maximumYCountsPerMsSquared,
             CanvasSettings settings, int cs, double followDelayMs, MotionPoint initial, InterpolationMode interpolation)
         {
+            BeginTimedPath(x, y, maximumXCountsPerMs, maximumYCountsPerMs, maximumXCountsPerMsSquared,
+                maximumYCountsPerMsSquared, settings, cs, followDelayMs, initial, interpolation, (int)MouseSampleMs);
+        }
+
+        public void BeginTimedPath(int x, int y, decimal maximumXCountsPerMs, decimal maximumYCountsPerMs,
+            decimal maximumXCountsPerMsSquared, decimal maximumYCountsPerMsSquared,
+            CanvasSettings settings, int cs, double followDelayMs, MotionPoint initial, InterpolationMode interpolation, int inputSamplePeriodMs)
+        {
+            if (inputSamplePeriodMs < 20 || inputSamplePeriodMs > 2000 || inputSamplePeriodMs % 20 != 0)
+                throw new ArgumentOutOfRangeException("inputSamplePeriodMs");
             BeginPath(x, y, maximumXCountsPerMs, maximumYCountsPerMs, maximumXCountsPerMsSquared, maximumYCountsPerMsSquared,
                 settings, cs, followDelayMs, initial, interpolation);
             timedInput = true; lastSubmitted = lastFilteredPoint = lastSampledPoint = initial; hasSubmitted = true; sampleAt = lastInputAt = now();
+            mouseSamplePeriodMs = inputSamplePeriodMs; nextMouseSampleAt = now() + mouseSamplePeriodMs;
             mouseSpline.AddPoint(initial);
             if (mode == InterpolationMode.Spline)
                 continuousSpline = new ContinuousSplineSampler(initial, mapping,
-                    (double)speed * 1000 / mapping.XCountsPerUnit, (double)ySpeed * 1000 / mapping.YCountsPerUnit,
                     maximumXAcceleration, maximumYAcceleration);
+        }
+
+        public void BeginMouseSampling(MotionPoint point)
+        {
+            if (!Active || !timedInput || mode != InterpolationMode.Spline || !Finite(point)) return;
+            latestMousePoint = point; hasLatestMousePoint = true;
+            nextMouseSampleAt = now() + mouseSamplePeriodMs;
+        }
+
+        public void UpdateMousePointerMm(MotionPoint point)
+        {
+            if (!Active || !timedInput || mode != InterpolationMode.Spline || !Finite(point)) return;
+            latestMousePoint = point; hasLatestMousePoint = true;
         }
 
         public void Begin(int x, int y, decimal velocity, CanvasSettings settings, int cs, double followDelayMs, MotionPoint initial, InterpolationMode interpolation)
@@ -124,9 +162,12 @@ namespace Operations_Control.Application
             FollowSpeedMmPerSecond = 0;
             timedInput = SpeedLimited = false; sampleDistance = 0;
             MouseSpeedMmPerSecond = SmoothedMouseSpeedMmPerSecond = 0;
+            followInputPoints.Clear(); followPlanPoints.Clear(); followDistance = new FollowDistanceStatistics();
+            followInputPoints.Add(initial); followPlanPoints.Add(initial);
             lock (timingLock) { timing.Reset(); inputSequence = 0; }
             delayMs = followDelayMs; lastPoint = initial; executionEnd = retryAt = 0;
             pending = configured = streamStarted = hasFallback = hasSubmitted = sourcePlanned = WaitingForBuffer = false;
+            hasLatestMousePoint = false; nextMouseSampleAt = 0;
             streaming = session is IStreamingTrajectorySession;
             Error = null; Active = true;
         }
@@ -138,7 +179,7 @@ namespace Operations_Control.Application
             if (hasSubmitted && PathGeometry.Distance(lastSubmitted, point) < 0.0001) return;
             if (PendingPointCount >= 10000) { Fail("待发送轨迹过多，已停止；请缩短连续拖画时间。"); return; }
             double inputAt = now();
-            if (timedInput) lastInputAt = inputAt;
+            if (timedInput && mode == InterpolationMode.PVT) lastInputAt = inputAt;
             lock (timingLock)
             {
                 CausalHermiteSegment curve = timedInput && mode == InterpolationMode.Spline ? mouseSpline.AddPoint(point) : null;
@@ -147,32 +188,59 @@ namespace Operations_Control.Application
                 if (timedInput)
                 {
                     double rawDistance = PathGeometry.Distance(lastSubmitted, point);
-                    sampleDistance += rawDistance;
                     if (mode == InterpolationMode.Spline)
                     {
-                        // Freeze this segment now, before another mouse point arrives.
-                        // Preserve raw endpoints and the preceding accepted tangent.
+                        // Preserve the sampled endpoint and preceding causal tangent.
                         input.Curve = new HermiteArcLengthTable(curve);
                         input.DistanceMm = input.Curve.Length;
-                        if (!continuousSpline.AddSegment(input.Curve, inputAt, input.Sequence))
+                        if (!continuousSpline.AddSegment(input.Curve, mouseSamplePeriodMs, inputAt, input.Sequence))
                         { Fail("Hermite 平滑轨迹超出坐标范围，已停止。"); return; }
                     }
                     else
                     {
+                        sampleDistance += rawDistance;
                         // PVT retains its existing causal point filter.
                         double weight = rawDistance <= ContourToleranceMm ? MaximumPreviousWeight :
                             Math.Min(MaximumPreviousWeight, ContourToleranceMm / (rawDistance - ContourToleranceMm));
                         input.Point = new MotionPoint((weight * lastSubmitted.X + point.X) / (weight + 1),
                             (weight * lastSubmitted.Y + point.Y) / (weight + 1));
                         input.DistanceMm = PathGeometry.Distance(lastFilteredPoint, input.Point);
+                        samplePoints.Enqueue(input);
                     }
-                    samplePoints.Enqueue(input);
                     lastFilteredPoint = input.Point;
                 }
                 else points.Enqueue(input);
                 timing.SetInput(point, inputAt);
             }
             lastSubmitted = point; hasSubmitted = true;
+            followInputPoints.Add(point);
+        }
+
+        private void AddPlannedSegment(MotionSegment segment)
+        {
+            if (followPlanPoints.Count == 0) followPlanPoints.Add(segment.Start);
+            for (int i = 1; i <= 32; i++)
+            {
+                MotionPoint point = segment.At(i / 32.0);
+                if (PathGeometry.Distance(followPlanPoints[followPlanPoints.Count - 1], point) > 0.000001)
+                    followPlanPoints.Add(point);
+            }
+        }
+
+        private void CaptureDistanceStatistics()
+        {
+            FollowDistanceStatistics result = new FollowDistanceStatistics();
+            if (followInputPoints.Count == 0 || followPlanPoints.Count == 0) { followDistance = result; return; }
+            double mean = 0, squaredDeviation = 0;
+            foreach (MotionPoint input in followInputPoints)
+            {
+                double distance = Double.PositiveInfinity;
+                if (followPlanPoints.Count == 1) distance = PathGeometry.Distance(input, followPlanPoints[0]);
+                else for (int i = 1; i < followPlanPoints.Count; i++) distance = Math.Min(distance, PathGeometry.SegmentDistance(input, followPlanPoints[i - 1], followPlanPoints[i]));
+                int count = ++result.Samples; double delta = distance - mean;
+                mean += delta / count; squaredDeviation += delta * (distance - mean); result.Maximum = Math.Max(result.Maximum, distance);
+            }
+            result.Mean = mean; result.Variance = Math.Max(0, squaredDeviation / result.Samples); followDistance = result;
         }
 
         // Feed the latest controller feedback into the current target timing.
@@ -198,7 +266,12 @@ namespace Operations_Control.Application
         {
             if (!Active) return;
             double time = now();
-            if (timedInput) SampleInput(time);
+            if (timedInput && mode == InterpolationMode.Spline && hasLatestMousePoint && time >= nextMouseSampleAt)
+            {
+                SubmitMm(latestMousePoint);
+                do { nextMouseSampleAt += mouseSamplePeriodMs; } while (nextMouseSampleAt <= time);
+            }
+            if (timedInput && mode == InterpolationMode.PVT) SampleInput(time);
             double oldest = source != null ? source.TimeMs : lookahead != null ? lookahead.TimeMs : points.Count > 0 ? points.Peek().TimeMs : samplePoints.Count > 0 ? samplePoints.Peek().TimeMs : time;
             if (continuousSpline != null) oldest = continuousSpline.PendingSegmentCount > 0 ? continuousSpline.OldestTimeMs : time;
             if (time - oldest > MaximumInputAgeMs) { Fail("鼠标轨迹已积压超过 15 秒，已停止；请检查平台速度与通信。"); return; }
@@ -373,9 +446,22 @@ namespace Operations_Control.Application
                     if (timingSegment && inputSequence == timingSequence) timing.ControllerAcceptedAtMs = now();
                 configured = true; hasFallback = false; lastPoint = segment.End; lastVelocity = segment.Velocity;
                 executionEnd = Math.Max(executionEnd, now()) + segment.Duration;
-                if (segment.SplineSample != null) continuousSpline.Commit(segment.SplineSample);
+                if (segment.SplineSample != null)
+                    AddPlannedSegment(continuousSpline.Commit(segment.SplineSample));
                 else
                 {
+                    if (sourceCurve != null)
+                    {
+                        double endFraction = (sourceSteps - stepsRemaining + 1.0) / sourceSteps;
+                        double startFraction = (sourceSteps - stepsRemaining) / (double)sourceSteps;
+                        MotionSegment planned = new MotionSegment { Mode = MotionSegmentMode.Cubic,
+                            Start = sourceCurve.At(startFraction), End = sourceCurve.At(endFraction),
+                            StartVelocity = sourceCurve.VelocityAt(startFraction), EndVelocity = sourceCurve.VelocityAt(endFraction),
+                            DurationMs = sourceDuration };
+                        AddPlannedSegment(planned);
+                    }
+                    else AddPlannedSegment(new MotionSegment { Mode = MotionSegmentMode.Linear, Start = lastPoint, End = segment.End,
+                        StartVelocity = segment.Velocity, EndVelocity = segment.Velocity, DurationMs = Math.Max(SampleMs, segment.Duration) });
                     stepsRemaining--;
                     if (stepsRemaining == 0) { source = null; sourcePlanned = false; }
                 }
@@ -405,13 +491,6 @@ namespace Operations_Control.Application
                 windowDistance += input.DistanceMm; window.Add(input);
             }
             PendingPoint endpoint = window[window.Count - 1];
-            if (mode == InterpolationMode.Spline)
-            {
-                // Geometry is already in the continuous sampler. A speed update
-                // must not split it into independent rest-to-rest blocks.
-                continuousSpline.SetRequestedSpeed(SmoothedMouseSpeedMmPerSecond);
-                lastSampledPoint = endpoint.Point; sampleDistance = 0; return;
-            }
             bool straight = true; double previousProjection = 0;
             foreach (PendingPoint input in window)
             {
@@ -515,6 +594,7 @@ namespace Operations_Control.Application
 
         public void Cancel()
         {
+            CaptureDistanceStatistics();
             bool stop = Active; Active = WaitingForBuffer = false;
             points.Clear(); samplePoints.Clear(); sampleDistance = 0;
             mouseSpline.Reset(); continuousSpline = null;

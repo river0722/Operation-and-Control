@@ -40,7 +40,7 @@ namespace Operations_Control.Views
             axisLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             axisLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 35)); axisLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 35)); axisLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 30));
             Label positionNote = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Padding = new Padding(10, 2, 0, 0),
-                Text = "指令位置 = 实际位置 + 跟随误差（估算）；开环时不绘制指令曲线。\r\n速度由相邻位置样本按实际时间差估算（ct/s）；通信查询非同步，仅供趋势对比。" };
+                Text = "指令位置 = 实际位置 + 跟随误差；开环时不绘制指令曲线。\r\n速度按相邻位置样本的实际时间差计算（ct/s）；通信查询非同步，仅供趋势对比。" };
             axisLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); axisLayout.Controls.Add(summary, 0, 0);
             axisLayout.Controls.Add(CreateRecordingControls(), 0, 1); axisLayout.Controls.Add(CreateAnalysisPanel(), 0, 2); axisLayout.Controls.Add(positionNote, 0, 3);
             axisLayout.Controls.Add(positionTrend, 0, 4); axisLayout.Controls.Add(velocityTrend, 0, 5); axisLayout.Controls.Add(trend, 0, 6);
@@ -112,7 +112,7 @@ namespace Operations_Control.Views
             if (motor != selected) { motor = selected; if (!reviewing) ClearTrends(); }
             AxisSample sample = feedback == null ? null : feedback.Find(selected);
             if (!reviewing) summary.Text = "操作对象：电机 " + selected + "\r\n" + (!fresh || sample == null || sample.Status == null ? "反馈过期／未知；禁止运动" :
-                sample.Status + "\r\n实际位置 " + sample.Position.ToString("0.###") + " ct；估算指令位置 " + (sample.Status.OpenLoop ? "开环无有效指令位置" : sample.CommandPosition.HasValue ? sample.CommandPosition.Value.ToString("0.###") + " ct" : "未知") +
+                sample.Status + "\r\n实际位置 " + sample.Position.ToString("0.###") + " ct；指令位置 " + (sample.Status.OpenLoop ? "开环无有效指令位置" : sample.CommandPosition.HasValue ? sample.CommandPosition.Value.ToString("0.###") + " ct" : "未知") +
                 "；跟随误差 " + (sample.FollowingError.HasValue ? sample.FollowingError.Value.ToString("0.###") + " ct" : "未知") + "\r\n状态字 " + sample.Status.FirstWord.ToString("X6") + sample.Status.SecondWord.ToString("X6"));
             bool valid = fresh && sample != null;
             if (!reviewing && valid && sample.TimeMs > lastTime)
@@ -160,7 +160,7 @@ namespace Operations_Control.Views
             public AxisTrendPlot(TrendKind kind)
             {
                 this.kind = kind; DoubleBuffered = true; BackColor = Color.White;
-                AccessibleName = errorOnly ? "跟随误差趋势" : kind == TrendKind.Velocity ? "实际速度与估算指令速度趋势" : "估算指令位置与实际位置趋势";
+                AccessibleName = errorOnly ? "跟随误差趋势" : kind == TrendKind.Velocity ? "实际速度与指令速度趋势" : "指令位置与实际位置趋势";
                 SetStyle(ControlStyles.ResizeRedraw, true);
             }
             public void Clear() { values.Clear(); Invalidate(); }
@@ -186,11 +186,11 @@ namespace Operations_Control.Views
             {
                 base.OnPaint(e);
                 int lineHeight = Font.Height + 5;
-                e.Graphics.DrawString((errorOnly ? "跟随误差 / ct" : kind == TrendKind.Velocity ? "速度–时间 v–t / (ct/s) · 差分估算" : "指令与实际位置 / ct") + (History ? " · 历史数据" : " · 最近 300 个通信样本") + (Stale ? " · 数据过期" : ""), Font, Brushes.Black, 12, 6);
+                e.Graphics.DrawString((errorOnly ? "跟随误差 / ct" : kind == TrendKind.Velocity ? "速度–时间 v–t / (ct/s)" : "指令与实际位置 / ct") + (History ? " · 历史数据" : " · 最近 300 个通信样本") + (Stale ? " · 数据过期" : ""), Font, Brushes.Black, 12, 6);
                 if (!errorOnly)
                 {
-                    Legend(e.Graphics, Color.SteelBlue, false, 12, lineHeight + 6, kind == TrendKind.Velocity ? "实际速度（估算）" : "实际位置");
-                    Legend(e.Graphics, Color.DarkOrange, true, 200, lineHeight + 6, kind == TrendKind.Velocity ? "指令速度（估算）" : "估算指令位置");
+                    Legend(e.Graphics, Color.SteelBlue, false, 12, lineHeight + 6, kind == TrendKind.Velocity ? "实际速度" : "实际位置");
+                    Legend(e.Graphics, Color.DarkOrange, true, 200, lineHeight + 6, kind == TrendKind.Velocity ? "指令速度" : "指令位置");
                 }
                 int top = 12 + lineHeight * (errorOnly ? 1 : 2);
                 Rectangle area = new Rectangle(90, top, Math.Max(1, Width - 112), Math.Max(1, Height - top - lineHeight - 12));

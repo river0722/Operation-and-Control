@@ -280,6 +280,13 @@ internal static class WorkflowTests
         AnalysisResult offset = TrajectoryAnalysis.Analyze(shifted);
         Near(offset.ContourRms, 0.2, 1e-8, "Known normal contour offset"); Near(offset.TrackingRms, 0.2, 1e-8, "Known temporal error");
         Check(offset.Text.Contains("未完整运行"), "Incomplete run is labeled");
+        straight.Drawing.Strokes[0].Add(new MotionPoint(2.5, 0.5));
+        AnalysisResult drawingPlan = TrajectoryAnalysis.Analyze(shifted);
+        Check(drawingPlan.DrawingPlanDistanceSamples == 3, "Drawing-plan distance includes every drawing sample");
+        Near(drawingPlan.DrawingPlanDistanceMean, 0.5 / 3, 1e-8, "Drawing-plan distance mean");
+        Near(drawingPlan.DrawingPlanDistanceVariance, 1.0 / 18, 1e-8, "Drawing-plan distance population variance");
+        Near(drawingPlan.DrawingPlanDistanceMax, 0.5, 1e-8, "Drawing-plan distance maximum");
+        Check(drawingPlan.Text.Contains("绘图采样点到规划轨迹距离"), "Drawing-plan distance statistics are reported");
         string exported = RunDataExporter.Export(delayed, output);
         Check(File.ReadAllLines(Path.Combine(exported, "actual.csv")).Length == delayed.Samples.Count + 1, "Full feedback exported");
         Check(File.Exists(Path.Combine(exported, "drawing.csv")) && File.Exists(Path.Combine(exported, "planned.csv")), "Input and reference exported");
@@ -397,6 +404,18 @@ internal static class WorkflowTests
             Check(main.Contains(form) && main.Contains(Field<ProgramEditorForm>(main, "editorWindow")) && main.Contains(Field<LogForm>(main, "logWindow")), "Path, editor and log are embedded in main window");
             DeviceConfiguration originalPlanning = new DeviceConfiguration(); form.SavePlanningSettings(originalPlanning);
             ComboBox interpolation = Field<ComboBox>(form, "interpolation");
+            NumericUpDown samplePeriod = Field<NumericUpDown>(form, "followSamplePeriod");
+            Check(!samplePeriod.Visible && samplePeriod.Value == 100,
+                "Spline sample period defaults to 100 ms and stays out of PVT controls");
+            interpolation.SelectedIndex = (int)InterpolationMode.Spline;
+            Check(samplePeriod.Visible && samplePeriod.Enabled,
+                "Spline sample period is editable only when Spline1 is selected");
+            samplePeriod.Value = 200;
+            DeviceConfiguration samplingSettings = new DeviceConfiguration(); form.SavePlanningSettings(samplingSettings);
+            Check(samplingSettings.MouseSamplePeriodMs == 200,
+                "Upper-computer sample period is included in saved planning settings");
+            interpolation.SelectedIndex = (int)InterpolationMode.PVT;
+            samplePeriod.Value = 100;
             Check(interpolation.Items.Count == 4 && interpolation.Items[2].ToString() == "直线插补" && interpolation.Items[3].ToString() == "圆弧插补", "Interpolation dropdown includes both native choices");
             Check(Field<Label>(form, "curveTolerance").Visible && Field<Label>(form, "curveTolerance").Text == "0.01",
                 "PVT/Spline curve tolerance is shown as a geometric error");

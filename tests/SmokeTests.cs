@@ -555,7 +555,18 @@ internal static class SmokeTests
         Check(!motion.MoveButton.Enabled && !programs.SendButton.Enabled && FindButton(form, "停止").Enabled,
             "Drawing follow must lock competing commands while preserving stop");
         Check(!offlineSpeed.Enabled, "Offline planning settings remain locked during trajectory following");
-        Until(delegate { return Math.Abs(Position(session, form) - 400) < 10 && Math.Abs(Position(session, form, 2) - 300) < 10; },
+        CanvasFollower firstFollower = (CanvasFollower)typeof(Form1).GetField("follower", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(form);
+        Stopwatch firstWait = Stopwatch.StartNew();
+        Until(delegate {
+            bool arrived = Math.Abs(Position(session, form) - 400) < 10 && Math.Abs(Position(session, form, 2) - 300) < 10;
+            if (!arrived && firstWait.ElapsedMilliseconds > 4500)
+                throw new Exception("First sampled spline stalled: pending=" + firstFollower.PendingPointCount + ", active=" + firstFollower.Active +
+                    ", error=" + firstFollower.Error + ", speed=" + firstFollower.FollowSpeedMmPerSecond + ", pointer=" +
+                    canvases.DrawingCanvas.PointerPoint.X + "," + canvases.DrawingCanvas.PointerPoint.Y + ", sampled=" +
+                    firstFollower.Timing.Target.X + "," + firstFollower.Timing.Target.Y + ", actual=" +
+                    Position(session, form) + "," + Position(session, form, 2));
+            return arrived;
+        },
             "Geometry-planned following completes the drawn path independently of offline planning speed");
         double firstFollowX = Position(session, form), firstFollowY = Position(session, form, 2);
         Check(Math.Abs(firstFollowX - 400) < 10 && Math.Abs(firstFollowY - 300) < 10,
@@ -569,12 +580,18 @@ internal static class SmokeTests
             Check(started.WaitOne(2000), "Worker blocker starts for ordered-path integration check");
             DrawMouse(canvases.DrawingCanvas, "OnMouseMove", -8, -6);
             CanvasFollower pathFollower = (CanvasFollower)typeof(Form1).GetField("follower", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(form);
-            pathFollower.Pump();
+            Pump(110);
             DrawMouse(canvases.DrawingCanvas, "OnMouseMove", 4, 3);
+            Pump(110);
             Check(pathFollower.PendingPointCount >= 2, "Blocked UI dispatch retains the detour and return rather than replacing them with the latest target");
             release.Set();
+            Stopwatch detourWait = Stopwatch.StartNew();
             Until(delegate {
                 if (!pathFollower.Active) throw new Exception("Spline detour stopped: " + pathFollower.Error);
+                if (detourWait.ElapsedMilliseconds > 4500)
+                    throw new Exception("Spline detour stalled: pending=" + pathFollower.PendingPointCount + ", targets=" + pathFollower.Timing.HasTarget +
+                        ", input=" + pathFollower.Timing.Target.X + "," + pathFollower.Timing.Target.Y +
+                        ", position=" + Position(session, form) + "," + Position(session, form, 2) + ", last=" + pathFollower.FollowSpeedMmPerSecond);
                 return pathFollower.PendingPointCount == 0 && Math.Abs(Position(session, form) - firstFollowX) < 10 && Math.Abs(Position(session, form, 2) - firstFollowY) < 10;
             },
                 "Spline following finishes the queued detour and returns to its final endpoint");
